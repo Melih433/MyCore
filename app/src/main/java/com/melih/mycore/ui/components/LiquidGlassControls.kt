@@ -30,7 +30,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.melih.s24pilbakimi.ui.theme.OneUiColors
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -405,7 +404,7 @@ fun LiquidGlassSegmentedControl(
                             text = label,
                             fontSize = 13.5.sp,
                             fontWeight = if (proximity > 0.5f) FontWeight.Bold else FontWeight.Medium,
-                            color = lerp(OneUiColors.TextSecondary, Color.White, proximity),
+                            color = lerp(Color(0xFFAAB4C4), Color.White, proximity),
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
