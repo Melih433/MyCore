@@ -159,9 +159,6 @@ fun FluidTiltProvider(content: @Composable () -> Unit) {
     )
 }
 
-// Canlı, renk geçişi net hissedilen çok katmanlı Aurora Sıvı Renk Motoru:
-// Safir mavi, canlı turkuaz, zümrüt yeşim, ölçülü kraliyet indigosu ve hafif gün batımı mercanı
-// 18 saniyelik dikişsiz döngüyle belirgin ama göz yormayan bir cam derinliğiyle akar.
 private const val AMBIENT_MESH_AGSL = """
     uniform float2 iResolution;
     uniform float iTime;
@@ -243,7 +240,6 @@ private const val AMBIENT_MESH_AGSL = """
             + c4 * (g4 * 0.46)
             + c5 * (g5 * 0.34);
 
-        // Yumuşak sıvı cam ışık dalgası
         float ribbonCoord = uv.x * 1.35 + uv.y * 0.85 + iTilt.x * 0.24 + iTilt.y * 0.15;
         float glassWave1 = pow(0.5 + 0.5 * sin(ribbonCoord * 3.8 + t), 3.0);
         float glassWave2 = pow(0.5 + 0.5 * cos((uv.x * 0.9 - uv.y * 1.4) * 3.2 - t), 4.0);
@@ -312,7 +308,7 @@ fun FluidAmbientMeshBackground(
     sharedTimePhase: Float? = null
 ) {
     val tilt = LocalFluidTilt.current
-    val timePhase = if (sharedTimePhase != null) sharedTimePhase else rememberFluidMeshTimePhase()
+    val timePhase = sharedTimePhase ?: rememberFluidMeshTimePhase()
 
     val chargeBias by animateFloatAsState(
         targetValue = if (isCharging) 1f else 0f,
