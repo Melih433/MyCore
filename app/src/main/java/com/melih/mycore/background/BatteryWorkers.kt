@@ -104,7 +104,7 @@ class BatteryLogWorker(
 
 /**
  * Gece 03:00 - 06:00 arası ekran kapalı, şarjda değil, pil serin (18-27°C)
- * ve akım/voltaj tamamen dinlenmiş (≤220 mA, stabil) durumdayken gerçek DC iç direnç (ΔV / ΔI) ölçer.
+ * ve akım/voltaj tamamen dinlenmiş (<=220 mA, stabil) durumdayken gerçek DC iç direnç (ΔV / ΔI) ölçer.
  */
 class NightResistanceWorker(
     appContext: Context,
@@ -275,7 +275,7 @@ object ShizukuSilentHelper {
             ComponentName(context.packageName, ShellService::class.java.name)
         )
             .daemon(false)
-            .processNameSuffix("battery_bg_v2")
+            .processNameSuffix("mycore_bg_v2")
             .debuggable(false)
             .version(2)
 
@@ -346,8 +346,8 @@ data class ScheduleApplyResult(
 )
 
 object WorkSchedulers {
-    private const val LOG_WORK_NAME = "s24_pil_auto_logger_v1"
-    private const val NIGHT_RES_WORK_NAME = "s24_pil_night_resistance_v1"
+    private const val LOG_WORK_NAME = "mycore_pil_auto_logger_v1"
+    private const val NIGHT_RES_WORK_NAME = "mycore_pil_night_resistance_v1"
     const val MIN_BG_MINUTES = 15L
 
     fun applyAutoLogSchedule(context: Context, requested: IntervalConfig): ScheduleApplyResult {
