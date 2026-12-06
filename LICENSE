@@ -1,0 +1,68 @@
+Copyright (c) 2026 Melih. All Rights Reserved.
+(Tüm Hakları Saklıdır.)
+
+================================================================================
+ENGLISH
+================================================================================
+
+1. Copyright and Immutability
+All source code, designs, visual assets, documentation, and related materials
+in this project ("MyCore" / com.melih.mycore) are the exclusive property of
+Melih. This copyright and license notice may not be removed, hidden, or
+altered under any circumstances.
+
+2. Inspection and Contribution (Pull Requests)
+Viewing the source code in this repository and submitting Pull Requests to
+contribute improvements to the project are permitted. Any accepted
+contributions become subject to the copyright and terms of this license.
+
+3. Prohibition of Unauthorized Distribution, Signing, and Derivative Use
+Without explicit written permission from Melih, you may NOT:
+- Compile, sign with your own certificate or keystore, distribute, publish, or
+  sell this code or any derivative works as an APK/AAB or any other package.
+- Copy the code to present it as an independent release under another
+  repository, application, or project name.
+- Redistribute any part of the project with modified or removed copyright and
+  license notices.
+
+4. Disclaimer of Warranty and Liability
+This software is provided "AS IS", without warranty of any kind, express or
+implied. Melih shall not be held liable for any direct, indirect, incidental,
+or consequential damages arising from or related to the use of this software,
+including but not limited to software bugs, infinite loops, excessive battery
+drain, overheating, data loss, system instability, or device bricking. All
+responsibility for using the software and any granted system permissions
+rests solely with the user.
+
+================================================================================
+TÜRKÇE
+================================================================================
+
+1. Telif ve Değişmezlik
+Bu projedeki ("MyCore" / com.melih.mycore) tüm kaynak kodlar, tasarımlar,
+görseller, dokümantasyon ve ilgili materyallerin tüm hakları Melih'e aittir.
+Bu telif ve lisans bildirimi hiçbir şekilde silinemez, gizlenemez veya
+değiştirilemez.
+
+2. İnceleme ve Katkı (Pull Request) İzni
+Kodun kaynak deposu üzerinde incelenmesine ve projeye katkı sunmak amacıyla
+Pull Request (istek) gönderilmesine izin verilmektedir. Gönderilen katkılar,
+kabul edilmesi halinde projenin telif ve lisans koşullarına tabi olur.
+
+3. İzinsiz Dağıtım, İmzalama ve Türev Kullanım Yasağı
+Melih'in açık yazılı izni olmadan:
+- Bu kod veya türevleri kendi adınıza, kendi sertifikanızla veya kendi
+  anahtarınızla (keystore) imzalanarak APK/AAB veya başka bir paket halinde
+  derlenip dağıtılamaz, yayınlanamaz veya satılamaz.
+- Kodu kopyalayarak başka bir repo, uygulama veya proje adı altında bağımsız
+  bir sürüm gibi sunulamaz.
+- Telif ve lisans notları değiştirilerek veya kaldırılarak yeniden
+  dağıtılamaz.
+
+4. Sorumluluk Reddi
+Bu yazılım "olduğu gibi" (AS IS), açık veya zımni hiçbir garanti verilmeden
+sunulur. Uygulamanın kullanımından kaynaklanabilecek hatalar, döngüye girme
+(loop), aşırı pil tüketimi, ısınma, veri kaybı, sistem kararsızlığı veya
+cihazın kullanılamaz hale gelmesi (brick) dahil hiçbir doğrudan ya da dolaylı
+zarardan Melih sorumlu tutulamaz. Yazılımı ve verilen sistem yetkilerini
+kullanmanın tüm sorumluluğu yalnızca kullanıcıya aittir.
