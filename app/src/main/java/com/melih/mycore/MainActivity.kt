@@ -472,7 +472,6 @@ private fun MyCoreAppRoot(
         }
     }
 
-    // Dinamik parmakla çekerek geri çıkma + çapraz blur kapanışı
     PredictiveBackHandler(enabled = backStack.size > 1) { progressFlow ->
         navJob?.cancel()
         navJob = null
@@ -881,7 +880,6 @@ private fun MyCoreAppRoot(
             }
         }
 
-        // Yüzen Saf Şeffaf Su Damlası Alt Gezinme Çubuğu
         AnimatedVisibility(
             visible = isOnRootScreen && !isTransitioning,
             enter = fadeIn(tween(220)) + slideInVertically { it / 2 },
