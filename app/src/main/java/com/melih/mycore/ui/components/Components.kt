@@ -1336,3 +1336,679 @@ fun OneUiAnimatedGradientBar(
     val twinklePhase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = (shimmerDurationMs * 1.40f).roundToInt().coerceAtLeast(3000), easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "twinkle_phase_$sparkleSeed"
+    )
+
+    val shiftedWave = ((wavePhase + shimmerPhaseOffset) % 1f + 1f) % 1f
+    val shimmerX = -0.30f + shiftedWave * 1.60f
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(50))
+            .background(Color(0x28060914))
+            .border(0.7.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth(animatedProgress)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(50))
+                .drawWithContent {
+                    drawContent()
+
+                    val wSafe = size.width.coerceAtLeast(1f)
+                    val hSafe = size.height.coerceAtLeast(1f)
+                    val pillCorner = CornerRadius(hSafe * 0.5f, hSafe * 0.5f)
+
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            0.0f to Color.White.copy(alpha = 0.13f),
+                            0.48f to Color(0xFFE8F7FF).copy(alpha = 0.22f),
+                            1.0f to Color.White.copy(alpha = 0.30f)
+                        ),
+                        cornerRadius = pillCorner
+                    )
+
+                    val (underGlowColor, underIntensity) = when {
+                        thermalTempCelsius != null -> computeThermalUnderGlow(thermalTempCelsius)
+                        batteryLevelPercent != null -> computeBatteryLevelUnderGlow(batteryLevelPercent)
+                        healthVioletMode -> Color(0xFF9333EA) to (0.34f * animatedProgress.coerceIn(0.4f, 1f))
+                        else -> Color.Transparent to 0f
+                    }
+
+                    if (underIntensity > 0.01f) {
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                0.0f to Color.Transparent,
+                                0.36f to underGlowColor.copy(alpha = 0.11f * underIntensity),
+                                0.76f to underGlowColor.copy(alpha = 0.28f * underIntensity),
+                                1.0f to underGlowColor.copy(alpha = 0.42f * underIntensity)
+                            ),
+                            cornerRadius = pillCorner
+                        )
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.44f to underGlowColor.copy(alpha = 0.09f * underIntensity),
+                                1.0f to underGlowColor.copy(alpha = 0.46f * underIntensity)
+                            ),
+                            cornerRadius = pillCorner
+                        )
+                        val tipR = (hSafe * 2.1f).coerceAtLeast(1f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    underGlowColor.copy(alpha = 0.48f * underIntensity),
+                                    underGlowColor.copy(alpha = 0.16f * underIntensity),
+                                    Color.Transparent
+                                ),
+                                center = Offset((wSafe - hSafe * 0.35f).coerceAtLeast(0f), hSafe * 0.85f),
+                                radius = tipR
+                            ),
+                            radius = tipR,
+                            center = Offset((wSafe - hSafe * 0.35f).coerceAtLeast(0f), hSafe * 0.85f)
+                        )
+                    }
+
+                    drawRoundRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color.White.copy(alpha = 0.50f),
+                            0.24f to Color.White.copy(alpha = 0.16f),
+                            0.48f to Color.Transparent,
+                            0.78f to Color(0xFF040712).copy(alpha = 0.22f),
+                            0.94f to Color.White.copy(alpha = 0.20f),
+                            1.0f to Color.White.copy(alpha = 0.34f)
+                        ),
+                        cornerRadius = pillCorner
+                    )
+
+                    val tipGlowR = (hSafe * 1.65f).coerceAtLeast(1f)
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.44f),
+                                Color(0xFFBAE6FD).copy(alpha = 0.18f),
+                                Color.Transparent
+                            ),
+                            center = Offset((wSafe - hSafe * 0.35f).coerceAtLeast(0f), hSafe * 0.48f),
+                            radius = tipGlowR
+                        ),
+                        radius = tipGlowR,
+                        center = Offset((wSafe - hSafe * 0.35f).coerceAtLeast(0f), hSafe * 0.48f)
+                    )
+
+                    val cx = wSafe * shimmerX
+                    val waveHalf = wSafe * 0.30f
+                    drawRect(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.18f),
+                                Color.White.copy(alpha = 0.32f),
+                                Color.White.copy(alpha = 0.12f),
+                                Color.Transparent
+                            ),
+                            startX = cx - waveHalf,
+                            endX = cx + waveHalf
+                        )
+                    )
+
+                    val count = 135
+                    for (i in 0 until count) {
+                        val h1 = abs(sin((i + 1) * 12.9898f + sparkleSeed * 78.233f) * 43758.5453f) % 1f
+                        val h2 = abs(sin((i + 1) * 93.9898f + sparkleSeed * 19.191f) * 28461.1234f) % 1f
+                        val h3 = abs(sin((i + 1) * 41.1234f + sparkleSeed * 53.711f) * 19384.4211f) % 1f
+
+                        val normX = 0.015f + h1 * 0.97f
+                        val px = wSafe * normX
+                        val py = hSafe * (0.12f + h2 * 0.76f)
+
+                        val speedMul = when (i % 4) {
+                            0 -> 3f
+                            1 -> 2f
+                            else -> 1f
+                        }
+                        val breathe = (0.5f + 0.5f * sin(twinklePhase * speedMul + h3 * 6.28318f)).pow(3.2f)
+
+                        val distToWave = (normX - shimmerX) / 0.22f
+                        val waveBoost = exp(-distToWave * distToWave)
+
+                        val coreAlpha = (0.09f + breathe * 0.46f + waveBoost * (0.28f + breathe * 0.28f))
+                            .coerceIn(0f, 0.92f)
+                        val r = (0.20.dp.toPx() + h3 * 0.24.dp.toPx()) * (0.86f + waveBoost * 0.34f)
+
+                        val starColor = when (i % 6) {
+                            0 -> Color(0xFFE0F2FE)
+                            1 -> Color(0xFFFEF9C3)
+                            2 -> Color(0xFFD1FAE5)
+                            else -> Color.White
+                        }
+
+                        if (coreAlpha > 0.38f) {
+                            drawCircle(
+                                color = starColor.copy(alpha = coreAlpha * 0.24f),
+                                radius = r * 2.3f,
+                                center = Offset(px, py)
+                            )
+                        }
+
+                        drawCircle(
+                            color = starColor.copy(alpha = coreAlpha),
+                            radius = r,
+                            center = Offset(px, py)
+                        )
+                    }
+
+                    val strokeW = 0.95.dp.toPx()
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.76f),
+                                Color(0xFFBAE6FD).copy(alpha = 0.34f),
+                                Color.White.copy(alpha = 0.58f)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(wSafe, hSafe)
+                        ),
+                        topLeft = Offset(strokeW * 0.5f, strokeW * 0.5f),
+                        size = Size((wSafe - strokeW).coerceAtLeast(1f), (hSafe - strokeW).coerceAtLeast(1f)),
+                        cornerRadius = pillCorner,
+                        style = Stroke(width = strokeW)
+                    )
+                }
+        )
+    }
+}
+
+@Composable
+fun OneUiPillarRow(
+    icon: ImageVector,
+    categoryLabel: String,
+    bigValue: String,
+    rightMeta: String,
+    barProgress: Float,
+    barStart: Color,
+    barEnd: Color,
+    shimmerDurationMs: Int = 3400,
+    shimmerPhaseOffset: Float = 0f,
+    sparkleSeed: Int = 1,
+    thermalTempCelsius: Float? = null,
+    batteryLevelPercent: Int? = null,
+    healthVioletMode: Boolean = false,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneUiBounceClickable(
+                scaleDown = 0.962f,
+                cornerRadius = 24.dp,
+                maxDragX = 9.dp,
+                maxDragY = 7.5.dp,
+                onClick = onClick
+            )
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = OneUiColors.TextSecondary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = categoryLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = OneUiColors.TextSecondary
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            FluidRollingText(
+                text = bigValue,
+                style = TextStyle(
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = OneUiColors.TextPrimary
+            )
+            if (rightMeta.isNotBlank()) {
+                Text(
+                    text = rightMeta,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OneUiColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        OneUiAnimatedGradientBar(
+            progress = barProgress,
+            startColor = barStart,
+            endColor = barEnd,
+            height = 12.dp,
+            shimmerDurationMs = shimmerDurationMs,
+            shimmerPhaseOffset = shimmerPhaseOffset,
+            sparkleSeed = sparkleSeed,
+            thermalTempCelsius = thermalTempCelsius,
+            batteryLevelPercent = batteryLevelPercent,
+            healthVioletMode = healthVioletMode
+        )
+    }
+}
+
+@Composable
+fun OneUiRowItem(
+    title: String,
+    subtitle: String? = null,
+    subtitleColor: Color = OneUiColors.TextSecondary,
+    trailingText: String? = null,
+    trailingColor: Color = OneUiColors.TextPrimary,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null
+) {
+    val baseMod = modifier.fillMaxWidth()
+    val mod = if (onClick != null) {
+        baseMod
+            .oneUiBounceClickable(
+                scaleDown = 0.964f,
+                cornerRadius = 24.dp,
+                maxDragX = 9.dp,
+                maxDragY = 7.5.dp,
+                onClick = onClick
+            )
+            .padding(horizontal = 20.dp, vertical = 16.dp)
+    } else {
+        baseMod.padding(horizontal = 20.dp, vertical = 15.dp)
+    }
+
+    Row(
+        modifier = mod,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = OneUiColors.TextPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = subtitleColor
+                )
+            }
+        }
+        if (!trailingText.isNullOrBlank()) {
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = trailingText,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = trailingColor
+            )
+        }
+    }
+}
+
+@Composable
+fun OneUiSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentChecked by rememberUpdatedState(checked)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+
+    val progressAnim = remember { Animatable(if (checked) 1f else 0f) }
+    val pressAnim = remember { Animatable(0f) }
+    val stretchAnim = remember { Animatable(0f) }
+    val dragOffXAnim = remember { Animatable(0f) }
+    val dragOffYAnim = remember { Animatable(0f) }
+
+    var isDragging by remember { mutableStateOf(false) }
+    var lastCommittedChecked by remember { mutableStateOf(checked) }
+
+    val maxPullXPx = with(density) { 8.dp.toPx() }
+    val maxPullYPx = with(density) { 7.dp.toPx() }
+    val wobbleSpring = remember { spring<Float>(dampingRatio = 0.38f, stiffness = 310f) }
+
+    LaunchedEffect(checked) {
+        val changedExternally = checked != lastCommittedChecked
+        lastCommittedChecked = checked
+        if (!isDragging) {
+            val target = if (checked) 1f else 0f
+            coroutineScope {
+                launch {
+                    progressAnim.animateTo(targetValue = target, animationSpec = wobbleSpring)
+                }
+                if (changedExternally) {
+                    launch {
+                        stretchAnim.snapTo(if (checked) 0.58f else -0.58f)
+                        stretchAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                    launch {
+                        pressAnim.animateTo(0.65f, tween(65))
+                        pressAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                }
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(width = 56.dp, height = 34.dp)
+            .graphicsLayer {
+                clip = false
+                val p = pressAnim.value
+                val ox = dragOffXAnim.value
+                val oy = dragOffYAnim.value
+                val normX = (ox / maxPullXPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+                val normY = (oy / maxPullYPx.coerceAtLeast(1f)).coerceIn(-1f, 1f)
+                val baseScale = 1f - 0.06f * p
+                translationX = ox
+                translationY = oy
+                scaleX = (baseScale + abs(stretchAnim.value) * 0.08f + abs(normX) * 0.08f - abs(normY) * 0.04f)
+                    .coerceIn(0.86f, 1.18f)
+                scaleY = (baseScale - abs(stretchAnim.value) * 0.04f + abs(normY) * 0.09f - abs(normX) * 0.03f)
+                    .coerceIn(0.86f, 1.16f)
+            }
+            .pointerInput(Unit) {
+                val touchSlop = viewConfiguration.touchSlop * 0.5f
+                val travelPx = (size.width - size.height).toFloat().coerceAtLeast(1f)
+                var pressJob: Job? = null
+                var progJob: Job? = null
+                var stretchJob: Job? = null
+                var offXJob: Job? = null
+                var offYJob: Job? = null
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+
+                    val startX = down.position.x
+                    val startY = down.position.y
+                    val startProg = progressAnim.value
+                    var dragged = false
+                    var lastCrossedHalf = startProg >= 0.5f
+
+                    isDragging = true
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+                    pressJob?.cancel()
+                    stretchJob?.cancel()
+                    offXJob?.cancel()
+                    offYJob?.cancel()
+                    pressJob = scope.launch {
+                        pressAnim.animateTo(1f, spring(dampingRatio = 0.56f, stiffness = 420f))
+                    }
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                            ?: event.changes.firstOrNull()
+                            ?: break
+
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+
+                        val dx = change.position.x - startX
+                        val dy = change.position.y - startY
+                        if (!dragged && abs(dx) > touchSlop) {
+                            dragged = true
+                        }
+
+                        val rubberY = maxPullYPx * tanh(dy / (maxPullYPx * 3.2f).coerceAtLeast(1f))
+                        offYJob?.cancel()
+                        offYJob = scope.launch { dragOffYAnim.snapTo(rubberY) }
+
+                        if (dragged) {
+                            val rawProg = startProg + (dx / travelPx)
+                            val clampedProg = rawProg.coerceIn(0f, 1f)
+                            val overPull = rawProg - clampedProg
+                            val rubberX = maxPullXPx * tanh(overPull * 1.45f)
+                            val stretchVal = (
+                                (dx / travelPx).coerceIn(-1f, 1f) * 0.55f +
+                                    tanh(overPull * 1.8f) * 0.70f
+                                ).coerceIn(-1.2f, 1.2f)
+
+                            val crossedHalf = clampedProg >= 0.5f
+                            if (crossedHalf != lastCrossedHalf) {
+                                lastCrossedHalf = crossedHalf
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+
+                            progJob?.cancel()
+                            stretchJob?.cancel()
+                            offXJob?.cancel()
+                            progJob = scope.launch { progressAnim.snapTo(clampedProg) }
+                            stretchJob = scope.launch { stretchAnim.snapTo(stretchVal) }
+                            offXJob = scope.launch { dragOffXAnim.snapTo(rubberX) }
+                        } else {
+                            val gentleX = maxPullXPx * 0.65f * tanh(dx / (maxPullXPx * 3.0f).coerceAtLeast(1f))
+                            offXJob?.cancel()
+                            offXJob = scope.launch { dragOffXAnim.snapTo(gentleX) }
+                        }
+                    }
+
+                    val targetChecked = if (dragged) {
+                        progressAnim.value >= 0.5f
+                    } else {
+                        !currentChecked
+                    }
+
+                    if (targetChecked != currentChecked) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        lastCommittedChecked = targetChecked
+                        currentOnCheckedChange(targetChecked)
+                    }
+
+                    isDragging = false
+                    pressJob?.cancel()
+                    progJob?.cancel()
+                    stretchJob?.cancel()
+                    offXJob?.cancel()
+                    offYJob?.cancel()
+
+                    pressJob = scope.launch {
+                        pressAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                    progJob = scope.launch {
+                        progressAnim.animateTo(
+                            targetValue = if (targetChecked) 1f else 0f,
+                            animationSpec = wobbleSpring
+                        )
+                    }
+                    stretchJob = scope.launch {
+                        if (!dragged) {
+                            stretchAnim.snapTo(if (targetChecked) 0.65f else -0.65f)
+                        }
+                        stretchAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                    offXJob = scope.launch {
+                        dragOffXAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                    offYJob = scope.launch {
+                        dragOffYAnim.animateTo(0f, OneUiMotion.PressBounceSpring)
+                    }
+                }
+            }
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { clip = false }
+        ) {
+            val rawProg = progressAnim.value
+            val colorProg = rawProg.coerceIn(0f, 1f)
+            val press = pressAnim.value.coerceIn(0f, 1.2f)
+            val stretch = stretchAnim.value.coerceIn(-1.2f, 1.2f)
+
+            val trackH = size.height
+            val trackW = size.width
+            val trackCorner = CornerRadius(trackH * 0.5f, trackH * 0.5f)
+
+            val offTrackStart = Color(0x783C4658)
+            val offTrackEnd = Color(0x784E5A6E)
+            val onTrackStart = Color(0xFF0D9488)
+            val onTrackEnd = Color(0xFF34D399)
+
+            drawRoundRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        lerp(offTrackStart, onTrackStart, colorProg),
+                        lerp(offTrackEnd, onTrackEnd, colorProg)
+                    )
+                ),
+                size = Size(trackW, trackH),
+                cornerRadius = trackCorner
+            )
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.24f),
+                    0.46f to Color.Transparent,
+                    1.0f to Color.Black.copy(alpha = 0.16f)
+                ),
+                size = Size(trackW, trackH),
+                cornerRadius = trackCorner
+            )
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.22f + colorProg * 0.24f),
+                size = Size(trackW, trackH),
+                cornerRadius = trackCorner,
+                style = Stroke(width = 0.9.dp.toPx())
+            )
+
+            val pad = 3.dp.toPx()
+            val baseDiam = (trackH - pad * 2f).coerceAtLeast(1f)
+            val extraStretchW = baseDiam * (press * 0.18f + abs(stretch) * 0.30f)
+            val thumbW = (baseDiam + extraStretchW).coerceAtMost(trackW - pad * 2f)
+            val thumbH = (baseDiam * (1f - abs(stretch) * 0.09f)).coerceAtLeast(baseDiam * 0.82f)
+            val maxLeft = (trackW - pad - thumbW).coerceAtLeast(pad)
+            val thumbLeft = (pad + (maxLeft - pad) * rawProg)
+                .coerceIn(pad - 1.5.dp.toPx(), maxLeft + 1.5.dp.toPx())
+            val thumbTop = (trackH - thumbH) * 0.5f
+            val thumbCorner = CornerRadius(thumbH * 0.5f, thumbH * 0.5f)
+
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.20f),
+                topLeft = Offset(thumbLeft, thumbTop + 1.dp.toPx()),
+                size = Size(thumbW, thumbH),
+                cornerRadius = thumbCorner
+            )
+            val thumbColor = lerp(Color(0xFFE6EDF5), Color.White, colorProg)
+            drawRoundRect(
+                color = thumbColor,
+                topLeft = Offset(thumbLeft, thumbTop),
+                size = Size(thumbW, thumbH),
+                cornerRadius = thumbCorner
+            )
+        }
+    }
+}
+
+@Composable
+fun OneUiSwitchRow(
+    title: String,
+    subtitle: String? = null,
+    subtitleColor: Color = OneUiColors.TextSecondary,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .oneUiBounceClickable(
+                scaleDown = 0.966f,
+                cornerRadius = 24.dp,
+                maxDragX = 8.dp,
+                maxDragY = 6.5.dp,
+                onClick = { onCheckedChange(!checked) }
+            )
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = OneUiColors.TextPrimary
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = subtitleColor
+                )
+            }
+        }
+        OneUiSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+fun OneUiPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    containerColor: Color = OneUiColors.SamsungBlue,
+    contentColor: Color = Color.White
+) {
+    val pillShape = RoundedCornerShape(50)
+    val bgColor = if (enabled) containerColor else containerColor.copy(alpha = 0.55f)
+    val txtColor = if (enabled) contentColor else contentColor.copy(alpha = 0.65f)
+
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 46.dp)
+            .oneUiBounceClickable(
+                enabled = enabled,
+                scaleDown = 0.91f,
+                cornerRadius = 50.dp,
+                maxDragX = 9.dp,
+                maxDragY = 6.dp,
+                onClick = onClick
+            )
+            .clip(pillShape)
+            .background(bgColor)
+            .border(1.1.dp, Color.White.copy(alpha = 0.42f), pillShape)
+            .padding(horizontal = 24.dp, vertical = 11.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            fontSize = 14.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = txtColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
