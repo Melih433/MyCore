@@ -47,8 +47,9 @@ android {
     }
 
     buildFeatures {
-        compose = true
-    }
+    compose = true
+    aidl = true
+}
 }
 
 dependencies {
