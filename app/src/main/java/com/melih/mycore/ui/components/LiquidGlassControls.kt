@@ -54,10 +54,6 @@ import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlin.math.tanh
 
-/**
- * Arka plandaki kayan liste ile yüzer Liquid Glass Dock arasında
- * gerçek zamanlı koordinat ve metaball fizik durumunu paylaşır.
- */
 @Stable
 class LiquidDockPhysicsState {
     var dockBoundsInRoot by mutableStateOf(Rect.Zero)
@@ -70,8 +66,42 @@ class LiquidDockPhysicsState {
     var isVisible by mutableStateOf(true)
 }
 
+val LocalLiquidDockPhysics = compositionLocalOf<LiquidDockPhysicsState?> { null }
+
 @Composable
 fun rememberLiquidDockPhysicsState(): LiquidDockPhysicsState = remember { LiquidDockPhysicsState() }
+
+/**
+ * MainActivity'de arka plan + ekran içeriğini `content` içine,
+ * `MyCoreLiquidDock`'u ise `dock` içine koyduğunda arka plandaki tüm kartlar
+ * ve simli barlar gerçek zamanlı olarak cam dock'un ve su damlasının altından geçip kırılır.
+ */
+@Composable
+fun LiquidDockBackdropHost(
+    modifier: Modifier = Modifier,
+    dockVisible: Boolean = true,
+    dock: @Composable BoxScope.() -> Unit,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val physics = rememberLiquidDockPhysicsState()
+    LaunchedEffect(dockVisible) {
+        physics.isVisible = dockVisible
+    }
+
+    CompositionLocalProvider(LocalLiquidDockPhysics provides physics) {
+        Box(modifier = modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .liquidDockBackdropRefraction(physics),
+                content = content
+            )
+            if (dockVisible) {
+                dock()
+            }
+        }
+    }
+}
 
 private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
     uniform shader composable;
@@ -119,19 +149,16 @@ private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
         float dockR = min(uDockRect.z, uDockRect.w);
         float dDock = sdRoundBox(fragCoord - uDockRect.xy, uDockRect.zw, dockR);
 
-        // Dock'un uzağındaki pikseller için sıfır maliyetli erken çıkış
         if (dDock > 28.0) {
             return composable.eval(fragCoord);
         }
 
         half4 bg = composable.eval(fragCoord);
 
-        // Yüzer cam dock altı yumuşak gölge
         float dockShadow = exp(-max(dDock, 0.0) * 0.11) * 0.34;
         float3 outRgb = bg.rgb * (1.0 - dockShadow);
         float outA = bg.a;
 
-        // 1. Katman: Yüzer Dock Kapsülü (Arka planı gerçek zamanlı buzlu camla kırar)
         if (dDock < 1.5) {
             float dockMask = 1.0 - smoothstep(-1.2, 1.2, dDock);
             float2 dp = fragCoord - uDockRect.xy;
@@ -149,7 +176,6 @@ private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
             outRgb = mix(outRgb, dockRgb, dockMask);
         }
 
-        // 2. Katman: Gerçek Su Damlası Merceği (Metaball SDF + Optik Kırılma + Kromatik Sapma)
         float dDrop = evalDrop(fragCoord);
         if (dDrop < 10.0) {
             float dropShadow = exp(-max(dDrop, 0.0) * 0.24) * (0.14 + uLift * 0.18);
@@ -167,19 +193,16 @@ private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
             float edgeFactor = exp(min(dDrop, 0.0) * 0.13);
             float2 relP = fragCoord - uDropA.xy;
 
-            // Mercek büyütme + kenar kırılması
             float zoom = 0.085 + uLift * 0.065;
             float refractAmt = (10.5 + uLift * 7.5) * edgeFactor;
             float2 lensPos = fragCoord - relP * zoom - n * refractAmt;
 
-            // RGB Kromatik Sapma (Prizma etkisi)
             float chroma = (1.8 + uLift * 1.9) * edgeFactor;
             half4 sR = composable.eval(clamp(lensPos + n * chroma, float2(0.0), iResolution));
             half4 sG = composable.eval(clamp(lensPos, float2(0.0), iResolution));
             half4 sB = composable.eval(clamp(lensPos - n * chroma, float2(0.0), iResolution));
             float3 refRgb = float3(sR.r, sG.g, sB.b);
 
-            // Fresnel & Specular ışık katmanları
             float2 lightDir = normalize(float2(-0.30, -0.95));
             float specTop = pow(max(dot(n, lightDir), 0.0001), 2.5) * edgeFactor;
             float specBottom = pow(max(dot(n, -lightDir), 0.0001), 3.2) * edgeFactor * 0.52;
@@ -202,10 +225,6 @@ private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
     }
 """
 
-/**
- * Arka plan + kayan içerik kapsayıcısına uygulanır.
- * Altındaki gerçek pikselleri Liquid Dock ve su damlası içinden geçirerek kırar.
- */
 fun Modifier.liquidDockBackdropRefraction(
     physicsState: LiquidDockPhysicsState
 ): Modifier = composed {
@@ -630,8 +649,8 @@ fun MyCoreLiquidDock(
     items: List<DockTabItem>,
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
-    physicsState: LiquidDockPhysicsState,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    physicsState: LiquidDockPhysicsState? = LocalLiquidDockPhysics.current
 ) {
     if (items.isEmpty()) return
 
@@ -655,7 +674,6 @@ fun MyCoreLiquidDock(
         }
     }
 
-    // Ana damla (parmağı hızlı takip eder) + Kuyruk damlası (yüzey gerilimiyle arkadan gelir)
     val leadSlot by animateFloatAsState(
         targetValue = if (isDragging) fingerSlot else anchorIndex.toFloat(),
         animationSpec = spring(dampingRatio = 0.56f, stiffness = 460f),
@@ -689,9 +707,8 @@ fun MyCoreLiquidDock(
     val maxDragYPx = with(density) { 6.dp.toPx() }
     val smoothKBasePx = with(density) { 18.dp.toPx() }
 
-    // Her karede arka plan refraction shader'ına gerçek koordinat ve metaball geometrisini aktar
     SideEffect {
-        if (dockBoundsInRoot.width > 4f && dockBoundsInRoot.height > 4f) {
+        if (physicsState != null && dockBoundsInRoot.width > 4f && dockBoundsInRoot.height > 4f) {
             val count = currentItems.size.coerceAtLeast(1)
             val capsuleLeft = dockBoundsInRoot.left + hPadPx
             val capsuleTop = dockBoundsInRoot.top + vPadPx
@@ -730,7 +747,7 @@ fun MyCoreLiquidDock(
     }
 
     val dockShape = RoundedCornerShape(50)
-    val useBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val useBackdropShader = physicsState != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     Box(
         modifier = modifier
