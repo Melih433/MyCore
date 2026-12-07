@@ -1,38 +1,34 @@
 package com.melih.mycore.ui.theme
 
-import android.content.Context
-import android.content.ContextWrapper
+import android.graphics.RenderEffect as AndroidRenderEffect
 import android.graphics.RuntimeShader
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Build
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -40,19 +36,23 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.LifecycleOwner
-import kotlin.math.cos
-import kotlin.math.sin
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.tanh
 
 @Immutable
 data class FluidTiltState(
@@ -60,324 +60,299 @@ data class FluidTiltState(
     val y: Float = 0f
 )
 
-val LocalFluidTilt = compositionLocalOf { FluidTiltState() }
-
-@Stable
 class GlassPointerState {
     var activeOwnerId by mutableIntStateOf(0)
     var windowPosition by mutableStateOf(Offset.Unspecified)
     var strength by mutableFloatStateOf(0f)
 }
 
+val LocalFluidTilt = compositionLocalOf { FluidTiltState() }
 val LocalGlassPointer = compositionLocalOf<GlassPointerState?> { null }
 
-private tailrec fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
-    is LifecycleOwner -> this
-    is ContextWrapper -> baseContext.findLifecycleOwner()
-    else -> null
+object OneUiColors {
+    val BgTop = Color(0xFF060B16)
+    val BgBottom = Color(0xFF0B1528)
+    val CardBg = Color(0x52101E34)
+    val CardBgElevated = Color(0x66162844)
+    val SamsungBlue = Color(0xFF38BDF8)
+    val TealAccent = Color(0xFF2DD4BF)
+    val VioletAccent = Color(0xFFC084FC)
+    val TextPrimary = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFFCBD5E1)
+    val Divider = Color(0x26FFFFFF)
+    val GlassBorderBright = Color(0xCCFFFFFF)
+    val GlassBorderMid = Color(0x52BAE6FD)
+    val DangerRed = Color(0xFFF87171)
+    val SuccessGreen = Color(0xFF34D399)
+    val WarningAmber = Color(0xFFFBBF24)
 }
 
-@Composable
-fun FluidTiltProvider(content: @Composable () -> Unit) {
-    val context = LocalContext.current
-    val glassPointer = remember { GlassPointerState() }
-    var rawX by remember { mutableFloatStateOf(0f) }
-    var rawY by remember { mutableFloatStateOf(0f) }
+object OneUiMotion {
+    val PressBounceSpring = spring<Float>(
+        dampingRatio = 0.46f,
+        stiffness = 340f
+    )
+    val BarFillSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = 220f
+    )
+    val SmoothEasing = CubicBezierEasing(0.22f, 0.85f, 0.36f, 1.0f)
+}
 
-    DisposableEffect(context) {
-        val sm = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-            ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+private val MyCoreTypography = Typography(
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 16.sp,
+        lineHeight = 22.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp
+    )
+)
 
-        if (sm == null || sensor == null) {
-            return@DisposableEffect onDispose {}
-        }
+private const val LIQUID_CAUSTIC_BACKGROUND_AGSL = """
+    uniform float2 iResolution;
+    uniform float uTime;
+    uniform float2 uTilt;
 
-        val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) {
-                val gx = (event.values[0] / 9.81f).coerceIn(-1f, 1f)
-                val gy = (event.values[1] / 9.81f).coerceIn(-1f, 1f)
-                rawX = rawX * 0.80f + (-gx) * 0.20f
-                rawY = rawY * 0.80f + (gy - 0.5f).coerceIn(-1f, 1f) * 0.20f
-            }
-
-            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-        }
-
-        var registered = false
-        fun register() {
-            if (!registered) {
-                sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
-                registered = true
-            }
-        }
-        fun unregister() {
-            if (registered) {
-                sm.unregisterListener(listener)
-                registered = false
-            }
-        }
-
-        val lifecycle = context.findLifecycleOwner()?.lifecycle
-        if (lifecycle != null) {
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                register()
-            }
-            val observer = LifecycleEventObserver { _, event ->
-                when (event) {
-                    Lifecycle.Event.ON_RESUME -> register()
-                    Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> unregister()
-                    else -> Unit
-                }
-            }
-            lifecycle.addObserver(observer)
-            onDispose {
-                lifecycle.removeObserver(observer)
-                unregister()
-            }
-        } else {
-            register()
-            onDispose { unregister() }
-        }
+    float waveField(float2 p, float t) {
+        float w1 = sin(p.x * 3.1 + t * 0.72 + cos(p.y * 2.4 - t * 0.54));
+        float w2 = cos(p.y * 3.7 - t * 0.61 + sin(p.x * 2.9 + t * 0.48));
+        float w3 = sin((p.x + p.y) * 2.2 - t * 0.42);
+        return (w1 + w2 + w3) / 3.0;
     }
 
-    val smoothX by animateFloatAsState(
-        targetValue = rawX,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "tilt_x"
-    )
-    val smoothY by animateFloatAsState(
-        targetValue = rawY,
-        animationSpec = spring(stiffness = Spring.StiffnessLow),
-        label = "tilt_y"
-    )
-
-    CompositionLocalProvider(
-        LocalFluidTilt provides FluidTiltState(smoothX, smoothY),
-        LocalGlassPointer provides glassPointer,
-        content = content
-    )
-}
-
-private const val AMBIENT_MESH_AGSL = """
-    uniform float2 iResolution;
-    uniform float iTime;
-    uniform float2 iTilt;
-    uniform float uWarmBias;
-    uniform float uChargeBias;
-
     half4 main(float2 fragCoord) {
-        float2 uv = fragCoord / max(iResolution, float2(1.0));
-        float t = iTime;
+        float2 res = max(iResolution, float2(1.0));
+        float2 uv = fragCoord / res;
+        float2 aspectUv = float2((uv.x - 0.5) * (res.x / max(res.y, 1.0)), uv.y - 0.5);
+        float2 shifted = aspectUv + uTilt * float2(0.22, 0.18);
 
-        float2 warp = float2(
-            sin(uv.y * 3.2 + t) * 0.068 + cos(uv.x * 2.5 - t) * 0.042,
-            cos(uv.x * 3.0 + t) * 0.060 + sin(uv.y * 2.4 + t * 2.0) * 0.030
-        );
-        float2 wuv = uv + warp + iTilt * float2(0.042, 0.030);
+        float baseGrad = smoothstep(0.0, 1.0, uv.y);
+        float3 deepOcean = mix(float3(0.024, 0.047, 0.094), float3(0.043, 0.086, 0.165), baseGrad);
 
-        float2 p1 = float2(
-            0.22 + 0.34 * sin(t) + iTilt.x * 0.11,
-            0.16 + 0.18 * cos(t) + iTilt.y * 0.07
-        );
-        float2 p2 = float2(
-            0.80 + 0.28 * cos(t + 1.35) - iTilt.x * 0.10,
-            0.34 + 0.24 * sin(t + 1.05) - iTilt.y * 0.07
-        );
-        float2 p3 = float2(
-            0.24 + 0.32 * sin(t + 3.05) + iTilt.x * 0.08,
-            0.70 + 0.20 * cos(t * 2.0 + 0.6)
-        );
-        float2 p4 = float2(
-            0.78 + 0.28 * cos(t + 4.35) - iTilt.x * 0.08,
-            0.84 + 0.16 * sin(t + 2.35)
-        );
-        float2 p5 = float2(
-            0.50 + 0.30 * cos(t + 2.15) + iTilt.x * 0.07,
-            0.48 + 0.22 * sin(t * 2.0 + 1.65) - iTilt.y * 0.06
-        );
+        float2 orb1Center = float2(-0.36 + uTilt.x * 0.24, -0.26 + uTilt.y * 0.20);
+        float2 orb2Center = float2(0.42 - uTilt.x * 0.20, 0.14 - uTilt.y * 0.18);
+        float2 orb3Center = float2(-0.08 + uTilt.x * 0.15, 0.36 + uTilt.y * 0.15);
 
-        float d1 = length((wuv - p1) * float2(1.0, 1.18));
-        float d2 = length((wuv - p2) * float2(1.0, 1.15));
-        float d3 = length((wuv - p3) * float2(1.02, 1.15));
-        float d4 = length((wuv - p4) * float2(1.0, 1.18));
-        float d5 = length((wuv - p5) * float2(1.08, 1.04));
+        float orb1 = exp(-dot(shifted - orb1Center, shifted - orb1Center) * 3.2);
+        float orb2 = exp(-dot(shifted - orb2Center, shifted - orb2Center) * 2.8);
+        float orb3 = exp(-dot(shifted - orb3Center, shifted - orb3Center) * 3.5);
 
-        float g1 = exp(-d1 * d1 * 2.35);
-        float g2 = exp(-d2 * d2 * 2.55);
-        float g3 = exp(-d3 * d3 * 2.70);
-        float g4 = exp(-d4 * d4 * 2.85);
-        float g5 = exp(-d5 * d5 * 3.10);
+        float field = waveField(shifted * 1.65, uTime);
+        float caustic = pow(clamp(1.0 - abs(field) * 1.45, 0.0, 1.0), 3.6);
 
-        float wA = 0.5 + 0.5 * sin(t);
-        float wB = 0.5 + 0.5 * sin(t + 2.094395);
-        float wC = 0.5 + 0.5 * sin(t + 4.188790);
-        float wD = 0.5 + 0.5 * cos(t * 2.0 + 0.9);
-
-        float3 oceanSapphire = float3(0.08, 0.36, 0.80);
-        float3 auroraTeal    = float3(0.04, 0.64, 0.68);
-        float3 emeraldJade   = float3(0.08, 0.60, 0.42);
-        float3 royalIndigo   = float3(0.38, 0.24, 0.78);
-        float3 glacierCyan   = float3(0.18, 0.54, 0.78);
-        float3 sunsetCoral   = float3(0.76, 0.30, 0.34);
-
-        float3 c1 = mix(oceanSapphire, auroraTeal, wA);
-        float3 c2 = mix(auroraTeal, emeraldJade, wB);
-        float3 c3 = mix(royalIndigo, glacierCyan, wC);
-        float3 c4 = mix(emeraldJade, royalIndigo, wD * 0.82);
-        float3 c5 = mix(glacierCyan, sunsetCoral * 0.62, (0.5 + 0.5 * sin(t + 1.2)) * 0.48);
-
-        c1 = mix(c1, auroraTeal * 1.18, uChargeBias * 0.28);
-        c2 = mix(c2, emeraldJade * 1.18, uChargeBias * 0.30);
-        c3 = mix(c3, sunsetCoral, uWarmBias * 0.58);
-        c5 = mix(c5, sunsetCoral, uWarmBias * 0.45);
-
-        float3 base = float3(0.024, 0.036, 0.064);
-        float3 rawCol = base
-            + c1 * (g1 * 0.64)
-            + c2 * (g2 * 0.58)
-            + c3 * (g3 * 0.52)
-            + c4 * (g4 * 0.46)
-            + c5 * (g5 * 0.34);
-
-        float ribbonCoord = uv.x * 1.35 + uv.y * 0.85 + iTilt.x * 0.24 + iTilt.y * 0.15;
-        float glassWave1 = pow(0.5 + 0.5 * sin(ribbonCoord * 3.8 + t), 3.0);
-        float glassWave2 = pow(0.5 + 0.5 * cos((uv.x * 0.9 - uv.y * 1.4) * 3.2 - t), 4.0);
-        rawCol += float3(0.72, 0.90, 1.0) * (glassWave1 * 0.068 + glassWave2 * 0.048);
-
-        float3 compressed = rawCol / (float3(1.0) + rawCol * 0.46);
-        float luma = dot(compressed, float3(0.299, 0.587, 0.114));
-        float3 col = mix(float3(luma), compressed, 0.96) * 0.96;
-
-        float vig = 1.0 - smoothstep(0.48, 1.20, length((uv - float2(0.5)) * float2(1.0, 1.15))) * 0.14;
-        col *= vig;
+        float3 col = deepOcean;
+        col += float3(0.06, 0.34, 0.56) * orb1 * 0.65;
+        col += float3(0.05, 0.38, 0.36) * orb2 * 0.55;
+        col += float3(0.22, 0.14, 0.44) * orb3 * 0.48;
+        col += mix(float3(0.32, 0.80, 0.98), float3(0.45, 0.96, 0.84), clamp(uv.x, 0.0, 1.0)) * caustic * 0.24;
 
         return half4(clamp(col, 0.0, 1.0), 1.0);
     }
 """
 
-private const val LIQUID_GLASS_AGSL = """
+private const val FROSTED_SURFACE_AGSL = """
     uniform float2 iResolution;
     uniform float2 iTilt;
     uniform float4 uTint;
 
+    float hash21(float2 p) {
+        return fract(sin(dot(floor(p), float2(127.1, 311.7))) * 43758.5453123);
+    }
+
     half4 main(float2 fragCoord) {
-        float2 uv = fragCoord / max(iResolution, float2(1.0));
+        float2 res = max(iResolution, float2(1.0));
+        float2 uv = fragCoord / res;
+        float grain = hash21(fragCoord * 0.72) * 0.035;
 
-        float topArc = exp(-uv.y * 8.5) * 0.23;
-        float topWide = exp(-uv.y * 2.8) * 0.06;
-        float bottomBounce = exp(-(1.0 - uv.y) * 9.5) * 0.12;
+        float topSheen = exp(-uv.y * 6.2) * 0.18;
+        float bottomRim = exp(-(1.0 - uv.y) * 8.0) * 0.09;
+        float leftRefract = exp(-uv.x * 18.0);
+        float rightRefract = exp(-(1.0 - uv.x) * 18.0);
 
-        float leftEdge = exp(-uv.x * 16.0);
-        float rightEdge = exp(-(1.0 - uv.x) * 16.0);
-        float3 prismatic = float3(
-            leftEdge * 0.065 + rightEdge * 0.050,
-            (leftEdge + rightEdge) * 0.072,
-            rightEdge * 0.105 + leftEdge * 0.065
+        float2 specCenter = clamp(float2(0.32 + iTilt.x * 0.36, 0.14 + iTilt.y * 0.26), float2(0.05), float2(0.95));
+        float distSpec = length((uv - specCenter) * float2(1.0, 1.85));
+        float specHighlight = exp(-distSpec * distSpec * 3.4) * 0.16;
+
+        float3 prismTint = float3(
+            leftRefract * 0.06 + rightRefract * 0.04,
+            (leftRefract + rightRefract) * 0.07,
+            rightRefract * 0.10 + leftRefract * 0.06
         );
 
-        float2 lightPos = float2(0.36 + iTilt.x * 0.42, 0.16 + iTilt.y * 0.28);
-        float spec = exp(-length((uv - lightPos) * float2(1.0, 2.2)) * 2.6) * 0.14;
+        float3 surfaceRgb = mix(uTint.rgb, float3(0.84, 0.94, 1.0), 0.14 + grain) +
+            prismTint +
+            float3(topSheen + bottomRim + specHighlight);
 
-        float3 rgb = uTint.rgb + prismatic + float3(topArc + topWide + bottomBounce + spec);
-        float alpha = clamp(uTint.a + topArc * 0.52 + bottomBounce * 0.36 + spec * 0.32, 0.0, 0.90);
-        return half4(clamp(rgb, 0.0, 1.0) * alpha, alpha);
+        float alpha = clamp(uTint.a + topSheen * 0.35 + specHighlight * 0.25 + grain * 0.4, 0.12, 0.92);
+        return half4(clamp(surfaceRgb, 0.0, 1.0) * alpha, alpha);
     }
 """
 
 @Composable
-fun rememberFluidMeshTimePhase(): Float {
-    val infinite = rememberInfiniteTransition(label = "fluid_mesh")
-    val timePhase by infinite.animateFloat(
+fun rememberGyroTiltState(): FluidTiltState {
+    val context = LocalContext.current
+    var targetX by remember { mutableFloatStateOf(0f) }
+    var targetY by remember { mutableFloatStateOf(0f) }
+    var smoothX by remember { mutableFloatStateOf(0f) }
+    var smoothY by remember { mutableFloatStateOf(0f) }
+
+    DisposableEffect(context) {
+        val sm = context.getSystemService(android.content.Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
+            ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                val values = event?.values ?: return
+                if (values.size < 2) return
+                val nx = tanh((-values[0] / 5.5f).toDouble()).toFloat().coerceIn(-1f, 1f)
+                val ny = tanh(((values[1] - 4.5f) / 6.0f).toDouble()).toFloat().coerceIn(-1f, 1f)
+                targetX = nx
+                targetY = ny
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+
+        if (sm != null && sensor != null) {
+            try {
+                sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+            } catch (_: Exception) {
+            }
+        }
+
+        onDispose {
+            try {
+                sm?.unregisterListener(listener)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                val dt = if (lastNanos == 0L) 0.016f else ((nanos - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastNanos = nanos
+                val alpha = 1f - exp(-10f * dt)
+                smoothX += (targetX - smoothX) * alpha
+                smoothY += (targetY - smoothY) * alpha
+            }
+        }
+    }
+
+    return FluidTiltState(x = smoothX, y = smoothY)
+}
+
+@Composable
+fun MyCoreLiquidGlassTheme(
+    content: @Composable () -> Unit
+) {
+    val tilt = rememberGyroTiltState()
+    val glassPointer = remember { GlassPointerState() }
+    val colorScheme = darkColorScheme(
+        primary = OneUiColors.SamsungBlue,
+        secondary = OneUiColors.TealAccent,
+        tertiary = OneUiColors.VioletAccent,
+        background = OneUiColors.BgTop,
+        surface = OneUiColors.CardBg,
+        onPrimary = Color(0xFF04101A),
+        onBackground = OneUiColors.TextPrimary,
+        onSurface = OneUiColors.TextPrimary
+    )
+
+    CompositionLocalProvider(
+        LocalFluidTilt provides tilt,
+        LocalGlassPointer provides glassPointer
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = MyCoreTypography,
+            content = content
+        )
+    }
+}
+
+@Composable
+fun LiquidGlassBackdrop(
+    modifier: Modifier = Modifier
+) {
+    val tilt = LocalFluidTilt.current
+    val infinite = rememberInfiniteTransition(label = "liquid_glass_backdrop")
+    val timeSec by infinite.animateFloat(
         initialValue = 0f,
-        targetValue = 6.2831855f,
+        targetValue = (2.0 * PI * 4.0).toFloat(),
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 18_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "mesh_time"
+        label = "backdrop_time"
     )
-    return timePhase
-}
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(LIQUID_CAUSTIC_BACKGROUND_AGSL)
+        } else null
+    }
 
-@Composable
-fun FluidAmbientMeshBackground(
-    isCharging: Boolean,
-    tempCelsius: Float,
-    modifier: Modifier = Modifier,
-    sharedTimePhase: Float? = null
-) {
-    val tilt = LocalFluidTilt.current
-    val timePhase = sharedTimePhase ?: rememberFluidMeshTimePhase()
-
-    val chargeBias by animateFloatAsState(
-        targetValue = if (isCharging) 1f else 0f,
-        animationSpec = tween(durationMillis = 1200),
-        label = "bg_charge_bias"
-    )
-    val warmBias by animateFloatAsState(
-        targetValue = ((tempCelsius - 39f) / 6f).coerceIn(0f, 1f),
-        animationSpec = tween(durationMillis = 1200),
-        label = "bg_warm_bias"
-    )
-
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(AMBIENT_MESH_AGSL) }
-        Canvas(modifier = modifier.fillMaxSize()) {
-            shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-            shader.setFloatUniform("iTime", timePhase)
-            shader.setFloatUniform("iTilt", tilt.x, tilt.y)
-            shader.setFloatUniform("uWarmBias", warmBias)
-            shader.setFloatUniform("uChargeBias", chargeBias)
+    Canvas(modifier = modifier.fillMaxSize()) {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            shader.setFloatUniform("iResolution", w, h)
+            shader.setFloatUniform("uTime", timeSec)
+            shader.setFloatUniform("uTilt", tilt.x, tilt.y)
             drawRect(brush = ShaderBrush(shader))
-        }
-    } else {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color(0xFF060A14))
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val c1 = Offset(
-                    size.width * (0.24f + 0.24f * sin(timePhase)),
-                    size.height * (0.16f + 0.14f * cos(timePhase))
+        } else {
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(OneUiColors.BgTop, OneUiColors.BgBottom)
                 )
-                val c2 = Offset(
-                    size.width * (0.76f + 0.22f * cos(timePhase)),
-                    size.height * (0.40f + 0.16f * sin(timePhase))
-                )
-                val c3 = Offset(
-                    size.width * (0.30f + 0.24f * sin(timePhase + 2.4f)),
-                    size.height * (0.74f + 0.14f * cos(timePhase))
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF1A62C4).copy(alpha = 0.52f), Color.Transparent),
-                        center = c1,
-                        radius = size.maxDimension * 0.56f
-                    ),
+            )
+            val c1 = Offset(w * (0.24f + tilt.x * 0.08f), h * (0.22f + tilt.y * 0.06f))
+            val c2 = Offset(w * (0.78f - tilt.x * 0.08f), h * (0.52f - tilt.y * 0.06f))
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x3838BDF8), Color.Transparent),
                     center = c1,
-                    radius = size.maxDimension * 0.56f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0D9BA8).copy(alpha = 0.50f), Color.Transparent),
-                        center = c2,
-                        radius = size.maxDimension * 0.54f
-                    ),
+                    radius = maxOf(w, h) * 0.55f
+                ),
+                center = c1,
+                radius = maxOf(w, h) * 0.55f
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x2E2DD4BF), Color.Transparent),
                     center = c2,
-                    radius = size.maxDimension * 0.54f
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF563BBF).copy(alpha = 0.44f), Color.Transparent),
-                        center = c3,
-                        radius = size.maxDimension * 0.50f
-                    ),
-                    center = c3,
-                    radius = size.maxDimension * 0.50f
-                )
-            }
+                    radius = maxOf(w, h) * 0.50f
+                ),
+                center = c2,
+                radius = maxOf(w, h) * 0.50f
+            )
         }
     }
 }
@@ -388,26 +363,31 @@ fun FluidFrostedGlassSurface(
     modifier: Modifier = Modifier
 ) {
     val tilt = LocalFluidTilt.current
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(LIQUID_GLASS_AGSL) }
-        Canvas(modifier = modifier) {
-            shader.setFloatUniform("iResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(FROSTED_SURFACE_AGSL)
+        } else null
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width.coerceAtLeast(1f)
+        val h = size.height.coerceAtLeast(1f)
+        if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            shader.setFloatUniform("iResolution", w, h)
             shader.setFloatUniform("iTilt", tilt.x, tilt.y)
             shader.setFloatUniform("uTint", tintColor.red, tintColor.green, tintColor.blue, tintColor.alpha)
             drawRect(brush = ShaderBrush(shader))
-        }
-    } else {
-        Box(
-            modifier = modifier.background(
-                Brush.verticalGradient(
+        } else {
+            drawRect(
+                brush = Brush.verticalGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = 0.16f),
+                        Color.White.copy(alpha = 0.14f),
                         tintColor,
-                        Color.White.copy(alpha = 0.07f)
+                        Color.White.copy(alpha = 0.05f)
                     )
                 )
             )
-        )
+        }
     }
 }
 
@@ -416,31 +396,42 @@ fun FluidRollingText(
     text: String,
     style: TextStyle,
     color: Color,
-    modifier: Modifier = Modifier,
-    maxLines: Int = 1
+    modifier: Modifier = Modifier
 ) {
-    AnimatedContent(
-        targetState = text,
-        transitionSpec = {
-            (slideInVertically(
-                animationSpec = spring(
-                    dampingRatio = 0.72f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            ) { it / 2 } + fadeIn(tween(180))) togetherWith
-                (slideOutVertically(
-                    animationSpec = tween(160)
-                ) { -it / 2 } + fadeOut(tween(140)))
-        },
-        label = "fluid_rolling_text",
-        modifier = modifier
-    ) { value ->
+    var displayedText by remember { mutableStateOf(text) }
+    val pulse = remember { Animatable(0f) }
+
+    LaunchedEffect(text) {
+        if (text != displayedText) {
+            pulse.snapTo(1f)
+            displayedText = text
+            pulse.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 0.55f, stiffness = 380f)
+            )
+        }
+    }
+
+    Box(modifier = modifier) {
         Text(
-            text = value,
-            style = style,
-            color = color,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis
+            text = displayedText,
+            style = style.copy(color = color),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.graphicsLayer {
+                val p = pulse.value
+                translationY = -p * 5f
+                val s = 1f + p * 0.03f
+                scaleX = s
+                scaleY = s
+            }
         )
     }
+}
+
+internal fun createPlatformBlurEffect(radius: Float): androidx.compose.ui.graphics.RenderEffect? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || radius <= 0.1f) return null
+    return AndroidRenderEffect.createBlurEffect(radius, radius, android.graphics.Shader.TileMode.CLAMP)
+        .asComposeRenderEffect()
 }
