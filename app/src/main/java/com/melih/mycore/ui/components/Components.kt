@@ -19,10 +19,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -44,10 +42,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -66,12 +61,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.melih.mycore.ui.theme.FluidFrostedGlassSurface
 import com.melih.mycore.ui.theme.FluidRollingText
 import com.melih.mycore.ui.theme.LocalFluidTilt
@@ -740,7 +732,7 @@ private const val SLIDER_LIQUID_BRIDGE_AGSL = """
 
     float sdRoundBox(float2 p, float2 b, float r) {
         float2 q = abs(p) - b + float2(r);
-        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+        return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
     }
 
     float sdEllipseApprox(float2 p, float2 r) {
@@ -2008,6 +2000,7 @@ fun OneUiPillButton(
             fontWeight = FontWeight.SemiBold,
             color = txtColor,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
