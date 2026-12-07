@@ -19,9 +19,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -32,6 +34,8 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -51,19 +55,225 @@ import kotlin.math.sqrt
 import kotlin.math.tanh
 
 /**
- * Gerçek şeffaf iOS / ColorOS Aktif Su Damlası Merceği (AGSL):
- * - Saf kristal şeffaf cam (sabit renkli boya yok, içi asla siyahlaşmaz).
- * - Kapsül uzayıp esnedikçe altındaki yazı ve ikonlar mercek içinde optik olarak büyür ve esner.
- * - Kavisli kenarlarda doğal RGB prizma (gökkuşağı) kırılması ve üstte keskin su parıltısı oluşturur.
+ * Arka plandaki kayan liste ile yüzer Liquid Glass Dock arasında
+ * gerçek zamanlı koordinat ve metaball fizik durumunu paylaşır.
  */
+@Stable
+class LiquidDockPhysicsState {
+    var dockBoundsInRoot by mutableStateOf(Rect.Zero)
+    var dropACenter by mutableStateOf(Offset.Zero)
+    var dropAHalfSize by mutableStateOf(Size.Zero)
+    var dropBCenter by mutableStateOf(Offset.Zero)
+    var dropBHalfSize by mutableStateOf(Size.Zero)
+    var smoothK by mutableFloatStateOf(0f)
+    var lift by mutableFloatStateOf(0f)
+    var isVisible by mutableStateOf(true)
+}
+
+@Composable
+fun rememberLiquidDockPhysicsState(): LiquidDockPhysicsState = remember { LiquidDockPhysicsState() }
+
+private const val TRUE_BACKDROP_LIQUID_DOCK_AGSL = """
+    uniform shader composable;
+    uniform float2 iResolution;
+    uniform float4 uDockRect;
+    uniform float4 uDropA;
+    uniform float4 uDropB;
+    uniform float uSmoothK;
+    uniform float uLift;
+    uniform float uActive;
+
+    float sdRoundBox(float2 p, float2 b, float r) {
+        float2 q = abs(p) - b + float2(r);
+        return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
+    }
+
+    float smin(float a, float b, float k) {
+        if (k <= 0.5) return min(a, b);
+        float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+        return mix(b, a, h) - k * h * (1.0 - h);
+    }
+
+    float evalDrop(float2 p) {
+        float rA = min(uDropA.z, uDropA.w);
+        float dA = sdRoundBox(p - uDropA.xy, uDropA.zw, rA);
+        float rB = min(uDropB.z, uDropB.w);
+        float dB = sdRoundBox(p - uDropB.xy, uDropB.zw, rB);
+        return smin(dA, dB, uSmoothK);
+    }
+
+    half4 sampleFrosted(float2 uv, float spread) {
+        half4 c0 = composable.eval(clamp(uv, float2(0.0), iResolution));
+        half4 c1 = composable.eval(clamp(uv + float2(spread, spread * 0.6), float2(0.0), iResolution));
+        half4 c2 = composable.eval(clamp(uv + float2(-spread, spread * 0.6), float2(0.0), iResolution));
+        half4 c3 = composable.eval(clamp(uv + float2(spread, -spread * 0.6), float2(0.0), iResolution));
+        half4 c4 = composable.eval(clamp(uv + float2(-spread, -spread * 0.6), float2(0.0), iResolution));
+        return (c0 * 0.28 + (c1 + c2 + c3 + c4) * 0.18);
+    }
+
+    half4 main(float2 fragCoord) {
+        if (uActive < 0.5 || uDockRect.z < 2.0) {
+            return composable.eval(fragCoord);
+        }
+
+        float dockR = min(uDockRect.z, uDockRect.w);
+        float dDock = sdRoundBox(fragCoord - uDockRect.xy, uDockRect.zw, dockR);
+
+        // Dock'un uzağındaki pikseller için sıfır maliyetli erken çıkış
+        if (dDock > 28.0) {
+            return composable.eval(fragCoord);
+        }
+
+        half4 bg = composable.eval(fragCoord);
+
+        // Yüzer cam dock altı yumuşak gölge
+        float dockShadow = exp(-max(dDock, 0.0) * 0.11) * 0.34;
+        float3 outRgb = bg.rgb * (1.0 - dockShadow);
+        float outA = bg.a;
+
+        // 1. Katman: Yüzer Dock Kapsülü (Arka planı gerçek zamanlı buzlu camla kırar)
+        if (dDock < 1.5) {
+            float dockMask = 1.0 - smoothstep(-1.2, 1.2, dDock);
+            float2 dp = fragCoord - uDockRect.xy;
+            float dockEdge = exp(min(dDock, 0.0) * 0.16);
+            float2 dockNorm = normalize(dp / max(uDockRect.zw, float2(1.0)) + float2(0.0001));
+            float2 dockSample = fragCoord - dockNorm * (dockEdge * 4.5);
+
+            half4 frosted = sampleFrosted(dockSample, 5.5);
+            float localY = clamp((dp.y + uDockRect.w) / max(uDockRect.w * 2.0, 1.0), 0.0, 1.0);
+            float topSheen = exp(-localY * 5.2) * 0.16;
+            float rimDock = exp(-abs(dDock + 0.8) * 1.45) * 0.36;
+
+            float3 tint = float3(0.05, 0.09, 0.17);
+            float3 dockRgb = mix(frosted.rgb, tint, 0.34) + float3(0.85, 0.94, 1.0) * (topSheen + rimDock);
+            outRgb = mix(outRgb, dockRgb, dockMask);
+        }
+
+        // 2. Katman: Gerçek Su Damlası Merceği (Metaball SDF + Optik Kırılma + Kromatik Sapma)
+        float dDrop = evalDrop(fragCoord);
+        if (dDrop < 10.0) {
+            float dropShadow = exp(-max(dDrop, 0.0) * 0.24) * (0.14 + uLift * 0.18);
+            outRgb *= (1.0 - dropShadow);
+        }
+
+        if (dDrop < 1.4) {
+            float dropMask = 1.0 - smoothstep(-1.0, 1.0, dDrop);
+
+            float eps = 1.6;
+            float nx = evalDrop(fragCoord + float2(eps, 0.0)) - evalDrop(fragCoord - float2(eps, 0.0));
+            float ny = evalDrop(fragCoord + float2(0.0, eps)) - evalDrop(fragCoord - float2(0.0, eps));
+            float2 n = normalize(float2(nx, ny) + float2(0.0001));
+
+            float edgeFactor = exp(min(dDrop, 0.0) * 0.13);
+            float2 relP = fragCoord - uDropA.xy;
+
+            // Mercek büyütme + kenar kırılması
+            float zoom = 0.085 + uLift * 0.065;
+            float refractAmt = (10.5 + uLift * 7.5) * edgeFactor;
+            float2 lensPos = fragCoord - relP * zoom - n * refractAmt;
+
+            // RGB Kromatik Sapma (Prizma etkisi)
+            float chroma = (1.8 + uLift * 1.9) * edgeFactor;
+            half4 sR = composable.eval(clamp(lensPos + n * chroma, float2(0.0), iResolution));
+            half4 sG = composable.eval(clamp(lensPos, float2(0.0), iResolution));
+            half4 sB = composable.eval(clamp(lensPos - n * chroma, float2(0.0), iResolution));
+            float3 refRgb = float3(sR.r, sG.g, sB.b);
+
+            // Fresnel & Specular ışık katmanları
+            float2 lightDir = normalize(float2(-0.30, -0.95));
+            float specTop = pow(max(dot(n, lightDir), 0.0001), 2.5) * edgeFactor;
+            float specBottom = pow(max(dot(n, -lightDir), 0.0001), 3.2) * edgeFactor * 0.52;
+            float rim = exp(-abs(dDrop + 0.85) * 1.55);
+
+            float localY = clamp((relP.y + uDropA.w) / max(uDropA.w * 2.0, 1.0), 0.0, 1.0);
+            float topGloss = exp(-localY * 4.4) * (0.20 + uLift * 0.08);
+            float bottomGlow = exp(-(1.0 - localY) * 6.0) * 0.10;
+
+            float3 glassTint = float3(0.88, 0.96, 1.0);
+            float3 lensRgb = mix(refRgb, glassTint, 0.14 + uLift * 0.04 + topGloss * 0.45 + bottomGlow * 0.35);
+
+            float specEnergy = clamp(specTop * 0.62 + specBottom * 0.28 + rim * (0.68 + uLift * 0.22), 0.0, 0.94);
+            lensRgb = clamp(lensRgb + float3(1.0, 0.99, 1.0) * specEnergy, 0.0, 1.0);
+
+            outRgb = mix(outRgb, lensRgb, dropMask);
+        }
+
+        return half4(clamp(outRgb, 0.0, 1.0), outA);
+    }
+"""
+
+/**
+ * Arka plan + kayan içerik kapsayıcısına uygulanır.
+ * Altındaki gerçek pikselleri Liquid Dock ve su damlası içinden geçirerek kırar.
+ */
+fun Modifier.liquidDockBackdropRefraction(
+    physicsState: LiquidDockPhysicsState
+): Modifier = composed {
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            RuntimeShader(TRUE_BACKDROP_LIQUID_DOCK_AGSL)
+        } else null
+    }
+    var containerBounds by remember { mutableStateOf(Rect.Zero) }
+
+    this
+        .onGloballyPositioned { coords ->
+            containerBounds = coords.boundsInRoot()
+        }
+        .graphicsLayer {
+            if (
+                shader != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                physicsState.isVisible &&
+                physicsState.dockBoundsInRoot.width > 4f &&
+                containerBounds.width > 4f
+            ) {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height.coerceAtLeast(1f)
+                val offX = containerBounds.left
+                val offY = containerBounds.top
+
+                val dockRect = physicsState.dockBoundsInRoot
+                val dockCx = dockRect.center.x - offX
+                val dockCy = dockRect.center.y - offY
+                val dockHw = dockRect.width * 0.5f
+                val dockHh = dockRect.height * 0.5f
+
+                val aCx = physicsState.dropACenter.x - offX
+                val aCy = physicsState.dropACenter.y - offY
+                val aHw = physicsState.dropAHalfSize.width.coerceAtLeast(1f)
+                val aHh = physicsState.dropAHalfSize.height.coerceAtLeast(1f)
+
+                val bCx = physicsState.dropBCenter.x - offX
+                val bCy = physicsState.dropBCenter.y - offY
+                val bHw = physicsState.dropBHalfSize.width.coerceAtLeast(1f)
+                val bHh = physicsState.dropBHalfSize.height.coerceAtLeast(1f)
+
+                shader.setFloatUniform("iResolution", w, h)
+                shader.setFloatUniform("uDockRect", dockCx, dockCy, dockHw, dockHh)
+                shader.setFloatUniform("uDropA", aCx, aCy, aHw, aHh)
+                shader.setFloatUniform("uDropB", bCx, bCy, bHw, bHh)
+                shader.setFloatUniform("uSmoothK", physicsState.smoothK)
+                shader.setFloatUniform("uLift", physicsState.lift)
+                shader.setFloatUniform("uActive", 1f)
+
+                renderEffect = AndroidRenderEffect
+                    .createRuntimeShaderEffect(shader, "composable")
+                    .asComposeRenderEffect()
+            } else {
+                renderEffect = null
+            }
+        }
+}
+
 private const val APPLE_LIQUID_LENS_AGSL = """
     uniform shader composable;
     uniform float2 iResolution;
-    uniform float4 uPill;      // xy = merkez, zw = yarı genişlik / yarı yükseklik
+    uniform float4 uPill;
     uniform float uRadius;
-    uniform float uLift;       // 0..1 basılı tutunca yükselme ve mercek gücü
-    uniform float2 uDeform;    // x = yatay esneme, y = dikey esneme
-    uniform float uShiftY;     // dikey parmak çekişi (px)
+    uniform float uLift;
+    uniform float2 uDeform;
+    uniform float uShiftY;
 
     float sdRoundBox(float2 p, float2 b, float r) {
         float2 q = abs(p) - b + float2(r);
@@ -77,7 +287,6 @@ private const val APPLE_LIQUID_LENS_AGSL = """
 
         half4 bg = composable.eval(fragCoord);
 
-        // Kapsül dışı: yumuşak cam gölgesi + doğal arka plan
         float shadow = exp(-max(d, 0.0) * 0.20) * (0.08 + uLift * 0.14);
         float shadowA = shadow * 0.65;
         float3 outRgb = bg.rgb * (1.0 - shadowA);
@@ -88,24 +297,18 @@ private const val APPLE_LIQUID_LENS_AGSL = """
         }
 
         float mask = 1.0 - smoothstep(-1.1, 1.1, d);
-
         float eps = 1.5;
         float nx = sdRoundBox(p + float2(eps, 0.0), uPill.zw, r) - sdRoundBox(p - float2(eps, 0.0), uPill.zw, r);
         float ny = sdRoundBox(p + float2(0.0, eps), uPill.zw, r) - sdRoundBox(p - float2(0.0, eps), uPill.zw, r);
         float2 n = normalize(float2(nx, ny) + float2(0.0001));
 
-        // Aktif su damlası merceği: kapsül esnedikçe içindeki yazı/ikon da esner
         float edgeFactor = exp(min(d, 0.0) * 0.14);
-        float2 deformedP = float2(
-            p.x / max(uDeform.x, 0.78),
-            p.y / max(uDeform.y, 0.78)
-        );
+        float2 deformedP = float2(p.x / max(uDeform.x, 0.78), p.y / max(uDeform.y, 0.78));
         float2 baseSample = uPill.xy + deformedP - float2(0.0, uShiftY * 0.45);
         float2 centerZoom = -deformedP * (0.060 + uLift * 0.050);
         float refractStrength = (6.8 + uLift * 6.0) * edgeFactor;
         float2 samplePos = baseSample + centerZoom - n * refractStrength;
 
-        // Yazı ve kenarlarda doğal RGB prizma (gökkuşağı) ışık kırılması
         float chroma = (1.25 + uLift * 1.45) * edgeFactor;
         half4 sR = composable.eval(clamp(samplePos + n * chroma, float2(0.0), iResolution));
         half4 sG = composable.eval(clamp(samplePos, float2(0.0), iResolution));
@@ -113,7 +316,6 @@ private const val APPLE_LIQUID_LENS_AGSL = """
         float3 refRgb = float3(sR.r, sG.g, sB.b);
         float refA = clamp((sR.a + sG.a + sB.a) / 3.0, 0.0, 1.0);
 
-        // Saf şeffaf kristal su camı parıltısı (premultiplied SrcOver)
         float2 lightDir = normalize(float2(-0.32, -0.95));
         float specTop = pow(max(dot(n, lightDir), 0.0001), 2.8) * edgeFactor;
         float specBottom = pow(max(dot(n, -lightDir), 0.0001), 3.4) * edgeFactor * 0.45;
@@ -423,20 +625,12 @@ data class DockTabItem(
     val icon: ImageVector
 )
 
-/**
- * MyCore Yüzen Şeffaf Su Damlası Alt Barı (Apple / ColorOS Liquid Glass):
- * - 3 aşamalı gerçek yüzey gerilimi:
- *   1. Önce hareket yönündeki uç uzar (arka kuyruk olduğu yerde tutunur)
- *   2. Devam ettikçe gövde esner
- *   3. Eşiğe gelince yüzey gerilimi kopar, titreşimle yan sekmeye zıplayıp yaylanarak oturur.
- * - AGSL aktif mercek sayesinde damla saf şeffaf su görünür; altındaki yazı ve ikonlar
- *   esnerken kenarlarda ince optik RGB gökkuşağı kırılması oluşur.
- */
 @Composable
 fun MyCoreLiquidDock(
     items: List<DockTabItem>,
     selectedIndex: Int,
     onSelectIndex: (Int) -> Unit,
+    physicsState: LiquidDockPhysicsState,
     modifier: Modifier = Modifier
 ) {
     if (items.isEmpty()) return
@@ -447,88 +641,104 @@ fun MyCoreLiquidDock(
     val currentSelected by rememberUpdatedState(selectedIndex.coerceIn(0, items.lastIndex))
     val currentOnSelect by rememberUpdatedState(onSelectIndex)
 
-    var outerSize by remember { mutableStateOf(IntSize.Zero) }
+    var dockBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
     var isDragging by remember { mutableStateOf(false) }
     var anchorIndex by remember { mutableIntStateOf(currentSelected) }
     var fingerSlot by remember { mutableFloatStateOf(currentSelected.toFloat()) }
     var dragYTarget by remember { mutableFloatStateOf(0f) }
-    var moveDir by remember { mutableIntStateOf(0) }
-    var landingCooldown by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentSelected, isDragging) {
         if (!isDragging) {
-            if (currentSelected != anchorIndex) {
-                moveDir = if (currentSelected > anchorIndex) 1 else -1
-                anchorIndex = currentSelected
-            }
+            anchorIndex = currentSelected
             fingerSlot = currentSelected.toFloat()
             dragYTarget = 0f
         }
     }
 
-    val (targetLeft, targetRight) = remember(isDragging, anchorIndex, fingerSlot, landingCooldown) {
-        if (!isDragging || landingCooldown) {
-            anchorIndex.toFloat() to (anchorIndex + 1).toFloat()
-        } else {
-            val pull = (fingerSlot - anchorIndex.toFloat()).coerceIn(-0.60f, 0.60f)
-            if (pull >= 0f) {
-                val leadStretch = pull * 0.72f
-                val tailCreep = ((pull - 0.16f).coerceAtLeast(0f)) * 0.42f
-                (anchorIndex.toFloat() + tailCreep) to ((anchorIndex + 1).toFloat() + leadStretch)
-            } else {
-                val leadStretch = pull * 0.72f
-                val tailCreep = ((pull + 0.16f).coerceAtMost(0f)) * 0.42f
-                (anchorIndex.toFloat() + leadStretch) to ((anchorIndex + 1).toFloat() + tailCreep)
-            }
-        }
-    }
-
-    val leadSpring = remember { spring<Float>(dampingRatio = 0.62f, stiffness = 480f) }
-    val tailSpring = remember { spring<Float>(dampingRatio = 0.50f, stiffness = 250f) }
-
-    val animLeft by animateFloatAsState(
-        targetValue = targetLeft,
-        animationSpec = if (moveDir < 0) leadSpring else tailSpring,
-        label = "dock_left"
+    // Ana damla (parmağı hızlı takip eder) + Kuyruk damlası (yüzey gerilimiyle arkadan gelir)
+    val leadSlot by animateFloatAsState(
+        targetValue = if (isDragging) fingerSlot else anchorIndex.toFloat(),
+        animationSpec = spring(dampingRatio = 0.56f, stiffness = 460f),
+        label = "dock_lead_slot"
     )
-    val animRight by animateFloatAsState(
-        targetValue = targetRight,
-        animationSpec = if (moveDir > 0) leadSpring else tailSpring,
-        label = "dock_right"
+    val trailSlot by animateFloatAsState(
+        targetValue = if (isDragging) {
+            anchorIndex.toFloat() + (fingerSlot - anchorIndex.toFloat()) * 0.42f
+        } else {
+            anchorIndex.toFloat()
+        },
+        animationSpec = spring(dampingRatio = 0.44f, stiffness = 210f),
+        label = "dock_trail_slot"
     )
     val animLift by animateFloatAsState(
         targetValue = if (isDragging) 1f else 0f,
-        animationSpec = tween(160),
+        animationSpec = tween(150),
         label = "dock_lift"
     )
     val animDragY by animateFloatAsState(
         targetValue = dragYTarget,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.58f, stiffness = 340f),
         label = "dock_drag_y"
     )
-
-    val lensShader = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            RuntimeShader(APPLE_LIQUID_LENS_AGSL)
-        } else null
-    }
 
     val vPadDp = 8.dp
     val hPadDp = 4.dp
     val vPadPx = with(density) { vPadDp.toPx() }
     val hPadPx = with(density) { hPadDp.toPx() }
     val innerTrackPadPx = with(density) { 4.dp.toPx() }
-    val maxDragYPx = with(density) { 5.dp.toPx() }
+    val maxDragYPx = with(density) { 6.dp.toPx() }
+    val smoothKBasePx = with(density) { 18.dp.toPx() }
 
-    val dropletCenterSlot = (animLeft + animRight) * 0.5f - 0.5f
-    val dropletWidthSlots = (animRight - animLeft).coerceAtLeast(0.86f)
+    // Her karede arka plan refraction shader'ına gerçek koordinat ve metaball geometrisini aktar
+    SideEffect {
+        if (dockBoundsInRoot.width > 4f && dockBoundsInRoot.height > 4f) {
+            val count = currentItems.size.coerceAtLeast(1)
+            val capsuleLeft = dockBoundsInRoot.left + hPadPx
+            val capsuleTop = dockBoundsInRoot.top + vPadPx
+            val capsuleW = (dockBoundsInRoot.width - hPadPx * 2f).coerceAtLeast(1f)
+            val capsuleH = (dockBoundsInRoot.height - vPadPx * 2f).coerceAtLeast(1f)
+
+            val usableW = (capsuleW - innerTrackPadPx * 2f).coerceAtLeast(1f)
+            val slotW = usableW / count
+            val baseHalfW = slotW * 0.49f
+            val baseHalfH = (capsuleH - innerTrackPadPx * 2f) * 0.48f
+
+            val separation = abs(leadSlot - trailSlot).coerceIn(0f, 1.5f)
+            val stretchX = (1f + separation * 0.22f + animLift * 0.04f).coerceIn(0.92f, 1.32f)
+            val squashY = (1f / sqrt(stretchX) + animLift * 0.04f).coerceIn(0.84f, 1.12f)
+
+            val aCx = capsuleLeft + innerTrackPadPx + (leadSlot + 0.5f) * slotW
+            val bCx = capsuleLeft + innerTrackPadPx + (trailSlot + 0.5f) * slotW
+            val cy = capsuleTop + capsuleH * 0.5f + animDragY
+
+            physicsState.dockBoundsInRoot = Rect(
+                left = capsuleLeft,
+                top = capsuleTop,
+                right = capsuleLeft + capsuleW,
+                bottom = capsuleTop + capsuleH
+            )
+            physicsState.dropACenter = Offset(aCx, cy)
+            physicsState.dropAHalfSize = Size(baseHalfW * stretchX, baseHalfH * squashY)
+            physicsState.dropBCenter = Offset(bCx, cy)
+            physicsState.dropBHalfSize = Size(
+                baseHalfW * (0.84f - separation * 0.10f).coerceAtLeast(0.55f),
+                baseHalfH * (0.90f - separation * 0.08f).coerceAtLeast(0.65f)
+            )
+            physicsState.smoothK = smoothKBasePx * (0.65f + separation * 0.95f + animLift * 0.25f)
+            physicsState.lift = animLift
+        }
+    }
+
     val dockShape = RoundedCornerShape(50)
+    val useBackdropShader = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(76.dp)
-            .onSizeChanged { outerSize = it }
+            .onGloballyPositioned { coords ->
+                dockBoundsInRoot = coords.boundsInRoot()
+            }
             .pointerInput(currentItems.size) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -540,11 +750,10 @@ fun MyCoreLiquidDock(
                     val tappedIdx = (startLocalX / slotW).toInt().coerceIn(0, count - 1)
 
                     var moved = false
-                    var lastX = down.position.x
+                    var lastHapticIdx = anchorIndex
 
                     if (tappedIdx == anchorIndex) {
                         isDragging = true
-                        landingCooldown = false
                         fingerSlot = ((startLocalX / slotW) - 0.5f).coerceIn(0f, (count - 1).toFloat())
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
@@ -560,15 +769,9 @@ fun MyCoreLiquidDock(
                         }
 
                         val dxTotal = abs(change.position.x - (startLocalX + hPadPx))
-                        val dxStep = change.position.x - lastX
-                        lastX = change.position.x
-
-                        if (dxTotal > 12f) {
+                        if (dxTotal > 10f) {
                             moved = true
-                            if (!isDragging) {
-                                isDragging = true
-                                landingCooldown = false
-                            }
+                            if (!isDragging) isDragging = true
                         }
 
                         if (isDragging) {
@@ -577,92 +780,29 @@ fun MyCoreLiquidDock(
                             fingerSlot = curSlot
 
                             val dy = change.position.y - downY
-                            dragYTarget = maxDragYPx * tanh(dy / (maxDragYPx * 4.5f).coerceAtLeast(1f))
+                            dragYTarget = maxDragYPx * tanh(dy / (maxDragYPx * 4.2f).coerceAtLeast(1f))
 
-                            if (landingCooldown) {
-                                val crossedCenter = (moveDir > 0 && curSlot >= anchorIndex.toFloat()) ||
-                                    (moveDir < 0 && curSlot <= anchorIndex.toFloat())
-                                val reversed = (moveDir > 0 && dxStep < -4f && curSlot < anchorIndex - 0.40f) ||
-                                    (moveDir < 0 && dxStep > 4f && curSlot > anchorIndex + 0.40f)
-                                if (crossedCenter || reversed) {
-                                    landingCooldown = false
-                                }
-                            }
-
-                            val pull = curSlot - anchorIndex.toFloat()
-                            val breakThreshold = 0.50f
-
-                            if (!landingCooldown && pull > breakThreshold && anchorIndex < count - 1) {
-                                moveDir = 1
-                                anchorIndex += 1
-                                landingCooldown = true
+                            val snapped = curSlot.roundToInt().coerceIn(0, count - 1)
+                            if (snapped != lastHapticIdx) {
+                                lastHapticIdx = snapped
+                                anchorIndex = snapped
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentOnSelect(anchorIndex)
-                            } else if (!landingCooldown && pull < -breakThreshold && anchorIndex > 0) {
-                                moveDir = -1
-                                anchorIndex -= 1
-                                landingCooldown = true
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                currentOnSelect(anchorIndex)
+                                currentOnSelect(snapped)
                             }
-
                             change.consume()
                         }
                     }
 
                     isDragging = false
-                    landingCooldown = false
                     dragYTarget = 0f
 
                     if (!moved && tappedIdx != anchorIndex) {
-                        moveDir = if (tappedIdx > anchorIndex) 1 else -1
                         anchorIndex = tappedIdx
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         currentOnSelect(tappedIdx)
                     } else {
                         currentOnSelect(anchorIndex)
                     }
-                }
-            }
-            .graphicsLayer {
-                clip = false
-                if (lensShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && outerSize.width > 0 && outerSize.height > 0) {
-                    val w = outerSize.width.toFloat()
-                    val h = outerSize.height.toFloat()
-                    val count = currentItems.size.coerceAtLeast(1)
-
-                    val trackW = (w - hPadPx * 2f).coerceAtLeast(1f)
-                    val trackH = (h - vPadPx * 2f).coerceAtLeast(1f)
-                    val usableW = (trackW - innerTrackPadPx * 2f).coerceAtLeast(1f)
-                    val slotW = usableW / count
-
-                    val rawLeft = hPadPx + innerTrackPadPx + animLeft * slotW
-                    val rawRight = hPadPx + innerTrackPadPx + animRight * slotW
-                    val baseHalfW = slotW * 0.5f
-                    val baseHalfH = (trackH - innerTrackPadPx * 2f) * 0.5f
-
-                    val stretchRatio = ((rawRight - rawLeft) / slotW.coerceAtLeast(1f)).coerceIn(0.88f, 1.38f)
-                    val normY = abs(animDragY / maxDragYPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
-
-                    val deformX = (stretchRatio + animLift * 0.03f - normY * 0.04f).coerceIn(0.90f, 1.38f)
-                    val deformY = ((1f / sqrt(stretchRatio)) + animLift * 0.04f + normY * 0.08f).coerceIn(0.84f, 1.16f)
-
-                    val halfW = ((rawRight - rawLeft) * 0.5f * (1f + animLift * 0.025f)).coerceIn(baseHalfW * 0.85f, (w * 0.5f) - 2f)
-                    val halfH = (baseHalfH * deformY).coerceAtMost((h * 0.5f) - 2f)
-
-                    val cx = ((rawLeft + rawRight) * 0.5f).coerceIn(halfW + 2f, (w - halfW - 2f).coerceAtLeast(halfW + 2f))
-                    val cy = (h * 0.5f + animDragY).coerceIn(halfH + 2f, (h - halfH - 2f).coerceAtLeast(halfH + 2f))
-
-                    lensShader.setFloatUniform("iResolution", w, h)
-                    lensShader.setFloatUniform("uPill", cx, cy, halfW, halfH)
-                    lensShader.setFloatUniform("uRadius", halfH)
-                    lensShader.setFloatUniform("uLift", animLift)
-                    lensShader.setFloatUniform("uDeform", deformX, deformY)
-                    lensShader.setFloatUniform("uShiftY", animDragY)
-
-                    renderEffect = AndroidRenderEffect
-                        .createRuntimeShaderEffect(lensShader, "composable")
-                        .asComposeRenderEffect()
                 }
             },
         contentAlignment = Alignment.Center
@@ -673,47 +813,41 @@ fun MyCoreLiquidDock(
                 .padding(horizontal = hPadDp, vertical = vPadDp)
                 .fillMaxHeight()
                 .clip(dockShape)
-                .background(Color(0x420A1222))
+                .background(if (useBackdropShader) Color.Transparent else Color(0x520A1222))
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.26f),
-                            Color.White.copy(alpha = 0.08f),
-                            Color.White.copy(alpha = 0.16f)
+                            Color.White.copy(alpha = 0.34f),
+                            Color.White.copy(alpha = 0.10f),
+                            Color.White.copy(alpha = 0.20f)
                         )
                     ),
                     shape = dockShape
                 )
         ) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (!useBackdropShader) {
                 Canvas(modifier = Modifier.fillMaxSize().padding(4.dp)) {
                     val count = currentItems.size.coerceAtLeast(1)
                     val slotW = size.width / count
-                    val left = (animLeft * slotW).coerceIn(0f, size.width - slotW * 0.6f)
-                    val right = (animRight * slotW).coerceIn(left + slotW * 0.6f, size.width)
-                    val pillW = (right - left).coerceAtLeast(1f)
-                    val pillH = (size.height / sqrt(dropletWidthSlots)).coerceIn(size.height * 0.84f, size.height)
-                    val top = (size.height - pillH) * 0.5f
-                    val cr = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+                    val left = (leadSlot * slotW).coerceIn(0f, size.width - slotW)
+                    val cr = CornerRadius(size.height * 0.5f, size.height * 0.5f)
                     drawRoundRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.24f),
-                                Color.White.copy(alpha = 0.05f),
-                                Color.White.copy(alpha = 0.14f)
-                            ),
-                            startY = top,
-                            endY = top + pillH
+                                Color.White.copy(alpha = 0.28f),
+                                Color.White.copy(alpha = 0.08f),
+                                Color.White.copy(alpha = 0.16f)
+                            )
                         ),
-                        topLeft = Offset(left, top),
-                        size = Size(pillW, pillH),
+                        topLeft = Offset(left, 0f),
+                        size = Size(slotW, size.height),
                         cornerRadius = cr
                     )
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.55f),
-                        topLeft = Offset(left, top),
-                        size = Size(pillW, pillH),
+                        color = Color.White.copy(alpha = 0.62f),
+                        topLeft = Offset(left, 0f),
+                        size = Size(slotW, size.height),
                         cornerRadius = cr,
                         style = Stroke(width = 1.1.dp.toPx())
                     )
@@ -727,12 +861,17 @@ fun MyCoreLiquidDock(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items.forEachIndexed { idx, item ->
-                    val proximity = (1f - abs(dropletCenterSlot - idx.toFloat())).coerceIn(0f, 1f)
+                    val proximity = (1f - abs(leadSlot - idx.toFloat())).coerceIn(0f, 1f)
                     val itemColor = lerp(OneUiColors.TextSecondary, Color.White, proximity)
+                    val itemScale = 1f + proximity * (0.04f + animLift * 0.04f)
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight(),
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = itemScale
+                                scaleY = itemScale
+                            },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
