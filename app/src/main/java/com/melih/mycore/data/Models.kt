@@ -1,316 +1,178 @@
 package com.melih.mycore.data
 
-import android.os.Build
-import java.util.Locale
+import org.json.JSONObject
 
-enum class DeviceProfile(
-    val code: String,
-    val displayName: String,
-    val shortName: String,
-    val modelCode: String,
-    val nominalMah: Int,
-    val typicalMah: Int,
-    val maxWiredWatts: Int,
-    val supports45W: Boolean,
-    val baseResistanceMohm: Float,
-    val ratedCyclesTo80Percent: Int
+data class BatteryDeepData(
+    val shizukuLiveConnected: Boolean = false,
+    val healthAsocPercent: Float? = null,
+    val healthBsohPercent: Float? = null,
+    val cycleCount: Int? = null,
+    val designCapacityMah: Float? = null,
+    val learnedCapacityMah: Float? = null,
+    val currentCapacityMah: Float? = null,
+    val recordMaxTempC: Float? = null,
+    val recordMinTempC: Float? = null,
+    val recordMaxCurrentMa: Float? = null,
+    val recordMaxVoltageV: Float? = null,
+    val fullWaitRawMinutes: Int? = null,
+    val maxChargingCurrentMa: Float? = null,
+    val maxChargingVoltageV: Float? = null,
+    val chargeProtocol: String? = null,
+    val rawSummary: String = ""
 ) {
-    S24(
-        code = "S24",
-        displayName = "Galaxy S24",
-        shortName = "S24",
-        modelCode = "SM-S921B",
-        nominalMah = 3880,
-        typicalMah = 4000,
-        maxWiredWatts = 25,
-        supports45W = false,
-        baseResistanceMohm = 70f,
-        ratedCyclesTo80Percent = 2000
-    ),
-    S24_ULTRA(
-        code = "S24_ULTRA",
-        displayName = "Galaxy S24 Ultra",
-        shortName = "S24 Ultra",
-        modelCode = "SM-S928B",
-        nominalMah = 4855,
-        typicalMah = 5000,
-        maxWiredWatts = 45,
-        supports45W = true,
-        baseResistanceMohm = 58f,
-        ratedCyclesTo80Percent = 2000
-    );
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("shizukuLiveConnected", shizukuLiveConnected)
+        put("healthAsocPercent", healthAsocPercent.toJsonNumber())
+        put("healthBsohPercent", healthBsohPercent.toJsonNumber())
+        put("cycleCount", cycleCount ?: JSONObject.NULL)
+        put("designCapacityMah", designCapacityMah.toJsonNumber())
+        put("learnedCapacityMah", learnedCapacityMah.toJsonNumber())
+        put("currentCapacityMah", currentCapacityMah.toJsonNumber())
+        put("recordMaxTempC", recordMaxTempC.toJsonNumber())
+        put("recordMinTempC", recordMinTempC.toJsonNumber())
+        put("recordMaxCurrentMa", recordMaxCurrentMa.toJsonNumber())
+        put("recordMaxVoltageV", recordMaxVoltageV.toJsonNumber())
+        put("fullWaitRawMinutes", fullWaitRawMinutes ?: JSONObject.NULL)
+        put("maxChargingCurrentMa", maxChargingCurrentMa.toJsonNumber())
+        put("maxChargingVoltageV", maxChargingVoltageV.toJsonNumber())
+        put("chargeProtocol", chargeProtocol ?: JSONObject.NULL)
+        put("rawSummary", rawSummary)
+    }
 
     companion object {
-        fun fromCode(code: String?): DeviceProfile =
-            entries.firstOrNull { it.code == code } ?: S24_ULTRA
-
-        fun detectRecommendedFromBuild(): DeviceProfile? {
-            val m = Build.MODEL.uppercase(Locale.US)
-            return when {
-                m.contains("S928") || m.contains("S24 ULTRA") -> S24_ULTRA
-                m.contains("S921") || (m.contains("S24") && !m.contains("S926") && !m.contains("ULTRA") && !m.contains("PLUS") && !m.contains("FE")) -> S24
-                else -> null
-            }
+        fun fromJson(obj: JSONObject?): BatteryDeepData {
+            if (obj == null) return BatteryDeepData()
+            return BatteryDeepData(
+                shizukuLiveConnected = obj.optBoolean("shizukuLiveConnected", false),
+                healthAsocPercent = obj.optFiniteFloatOrNull("healthAsocPercent")?.coerceIn(0f, 120f),
+                healthBsohPercent = obj.optFiniteFloatOrNull("healthBsohPercent")?.coerceIn(0f, 120f),
+                cycleCount = obj.optIntOrNull("cycleCount")?.coerceAtLeast(0),
+                designCapacityMah = obj.optFiniteFloatOrNull("designCapacityMah")?.coerceAtLeast(0f),
+                learnedCapacityMah = obj.optFiniteFloatOrNull("learnedCapacityMah")?.coerceAtLeast(0f),
+                currentCapacityMah = obj.optFiniteFloatOrNull("currentCapacityMah")?.coerceAtLeast(0f),
+                recordMaxTempC = obj.optFiniteFloatOrNull("recordMaxTempC")?.coerceIn(-40f, 120f),
+                recordMinTempC = obj.optFiniteFloatOrNull("recordMinTempC")?.coerceIn(-40f, 120f),
+                recordMaxCurrentMa = obj.optFiniteFloatOrNull("recordMaxCurrentMa")?.coerceIn(-50_000f, 50_000f),
+                recordMaxVoltageV = obj.optFiniteFloatOrNull("recordMaxVoltageV")?.coerceIn(0f, 30f),
+                fullWaitRawMinutes = obj.optIntOrNull("fullWaitRawMinutes")?.coerceAtLeast(0),
+                maxChargingCurrentMa = obj.optFiniteFloatOrNull("maxChargingCurrentMa")?.coerceIn(0f, 50_000f),
+                maxChargingVoltageV = obj.optFiniteFloatOrNull("maxChargingVoltageV")?.coerceIn(0f, 30f),
+                chargeProtocol = obj.optStringOrNull("chargeProtocol"),
+                rawSummary = obj.optString("rawSummary", "")
+            )
         }
     }
 }
 
-enum class TimeUnitOption(val code: String, val label: String, val multiplierMs: Long) {
-    SECONDS("SEC", "Saniye", 1_000L),
-    MINUTES("MIN", "Dakika", 60_000L),
-    HOURS("HOUR", "Saat", 3_600_000L);
-
-    companion object {
-        fun fromCode(code: String?): TimeUnitOption =
-            entries.firstOrNull { it.code == code } ?: MINUTES
-    }
-}
-
-data class IntervalConfig(
-    val enabled: Boolean,
-    val amount: Int,
-    val unit: TimeUnitOption
+data class ChargeSessionRecord(
+    val active: Boolean = false,
+    val startTimeMillis: Long = 0L,
+    val endTimeMillis: Long? = null,
+    val startLevelPercent: Int = 0,
+    val endLevelPercent: Int? = null,
+    val peakCurrentMa: Float = 0f,
+    val peakVoltageV: Float = 0f,
+    val peakPowerW: Float = 0f,
+    val adapterMaxMa: Float? = null,
+    val adapterMaxV: Float? = null,
+    val protocolLabel: String = "Bilinmiyor",
+    val sampleCount: Int = 0
 ) {
-    fun toMillis(): Long = amount.coerceAtLeast(1).toLong() * unit.multiplierMs
-
-    fun toMinutesRoundedUp(): Long = when (unit) {
-        TimeUnitOption.SECONDS -> ((amount + 59) / 60).coerceAtLeast(1).toLong()
-        TimeUnitOption.MINUTES -> amount.coerceAtLeast(1).toLong()
-        TimeUnitOption.HOURS -> amount.coerceAtLeast(1).toLong() * 60L
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("active", active)
+        put("startTimeMillis", startTimeMillis.coerceAtLeast(0L))
+        put("endTimeMillis", endTimeMillis ?: JSONObject.NULL)
+        put("startLevelPercent", startLevelPercent.coerceIn(0, 100))
+        put("endLevelPercent", endLevelPercent?.coerceIn(0, 100) ?: JSONObject.NULL)
+        put("peakCurrentMa", peakCurrentMa.sanitizeOrZero().coerceAtLeast(0f).toJsonNumber())
+        put("peakVoltageV", peakVoltageV.sanitizeOrZero().coerceAtLeast(0f).toJsonNumber())
+        put("peakPowerW", peakPowerW.sanitizeOrZero().coerceAtLeast(0f).toJsonNumber())
+        put("adapterMaxMa", adapterMaxMa.toJsonNumber())
+        put("adapterMaxV", adapterMaxV.toJsonNumber())
+        put("protocolLabel", protocolLabel.ifBlank { "Bilinmiyor" })
+        put("sampleCount", sampleCount.coerceAtLeast(0))
     }
-
-    fun formatLabel(): String {
-        if (!enabled) return "Otomatik yenileme kapalı"
-        return "Her $amount ${unit.label.lowercase()}"
-    }
-}
-
-enum class ReportPeriod(val label: String, val days: Int) {
-    DAY_1("1 Gün", 1),
-    DAY_2("2 Gün", 2),
-    DAY_3("3 Gün", 3),
-    DAY_4("4 Gün", 4),
-    DAY_5("5 Gün", 5),
-    DAY_6("6 Gün", 6),
-    WEEK_1("1 Hafta", 7),
-    MONTH_1("1 Ay", 30),
-    MONTH_2("2 Ay", 60),
-    MONTH_3("3 Ay", 90)
-}
-
-enum class WidgetMetric(val code: String, val shortLabel: String, val fullLabel: String) {
-    TEMP("TEMP", "Sıcaklık", "Pil Sıcaklığı (°C)"),
-    CURRENT("CURRENT", "Akım", "Anlık Akım (mA)"),
-    POWER("POWER", "Güç", "Anlık Güç (W)"),
-    VOLTAGE("VOLTAGE", "Voltaj", "Pil Voltajı (V)"),
-    ASOC("ASOC", "Sağlık", "Pil Sağlığı (ASOC %)"),
-    CYCLES("CYCLES", "Döngü", "Şarj Döngüsü"),
-    RESISTANCE("RESISTANCE", "İç Direnç", "İç Direnç (mΩ)"),
-    CAPACITY("CAPACITY", "Kapasite", "Kalan Kapasite (mAh)");
 
     companion object {
-        fun fromCode(code: String): WidgetMetric? = entries.firstOrNull { it.code == code }
-    }
-}
-
-data class WidgetConfig(
-    val selectedMetrics: List<WidgetMetric> = listOf(
-        WidgetMetric.TEMP,
-        WidgetMetric.CURRENT,
-        WidgetMetric.POWER,
-        WidgetMetric.VOLTAGE,
-        WidgetMetric.ASOC,
-        WidgetMetric.CYCLES
-    ),
-    val showLastUpdated: Boolean = true
-)
-
-enum class NowBarMode(val code: String, val title: String, val subtitle: String) {
-    OFF("OFF", "Kapalı", "Kilit ekranı ve AOD pil kapsülü gösterilmez"),
-    CHARGING_ONLY("CHARGING", "Yalnızca şarj olurken", "Kablo veya kablosuz ped takılınca belirir, çıkınca kaybolur"),
-    ALWAYS("ALWAYS", "Sürekli (7/24)", "Şarjda değilken de anlık deşarj ve pil bilgilerini gösterir");
-
-    companion object {
-        fun fromCode(code: String?): NowBarMode =
-            entries.firstOrNull { it.code == code } ?: OFF
-    }
-}
-
-enum class NowBarMetric(val code: String, val shortLabel: String, val fullLabel: String) {
-    POWER("POWER", "Güç (W)", "Anlık Güç (Şarj +W / Deşarj -W)"),
-    TEMP("TEMP", "Sıcaklık", "Pil Sıcaklığı (°C)"),
-    CAPACITY_MAH("CAPACITY_MAH", "Kalan mAh", "Kalibre Edilmiş Kalan Kapasite (mAh)"),
-    LEVEL_ETA("LEVEL_ETA", "% ve Süre", "Şarj Yüzdesi ve Kalan Süre"),
-    VOLTAGE("VOLTAGE", "Voltaj", "Pil Voltajı (V)"),
-    CURRENT("CURRENT", "Akım (mA)", "Anlık Akım (mA)"),
-    RESISTANCE("RESISTANCE", "İç Direnç", "İç Direnç (mΩ)");
-
-    companion object {
-        fun fromCode(code: String): NowBarMetric? = entries.firstOrNull { it.code == code }
-    }
-}
-
-data class NowBarConfig(
-    val mode: NowBarMode = NowBarMode.OFF,
-    val selectedMetrics: List<NowBarMetric> = listOf(
-        NowBarMetric.POWER,
-        NowBarMetric.TEMP,
-        NowBarMetric.CAPACITY_MAH,
-        NowBarMetric.LEVEL_ETA
-    ),
-    val lockScreenOnly: Boolean = false
-)
-
-data class ThermalAlertConfig(
-    val enabled: Boolean = false,
-    val thresholdCelsius: Int = 42,
-    val durationMinutes: Int = 2
-)
-
-data class HighChargeWaitConfig(
-    val enabled: Boolean = false,
-    val thresholdPercent: Int = 100,
-    val waitMinutes: Int = 30
-)
-
-data class IdleDrainAlertConfig(
-    val enabled: Boolean = false,
-    val thresholdPercentPerHour: Int = 5
-)
-
-data class DailyAlertSummary(
-    val dateKey: String = "",
-    val thermalCount: Int = 0,
-    val highChargeWaitCount: Int = 0,
-    val idleDrainCount: Int = 0
-) {
-    val totalCount: Int
-        get() = thermalCount + highChargeWaitCount + idleDrainCount
-}
-
-data class AlertLogEntry(
-    val timestampMillis: Long,
-    val type: IslandPopupType,
-    val title: String,
-    val badgeText: String,
-    val detail: String
-)
-
-enum class IslandPopupType(val code: String) {
-    THERMAL("THERMAL"),
-    HIGH_CHARGE_WAIT("HIGH_CHARGE_WAIT"),
-    IDLE_DRAIN("IDLE_DRAIN"),
-    NIGHT_RESISTANCE("NIGHT_RESISTANCE");
-
-    companion object {
-        fun fromCode(code: String?): IslandPopupType =
-            entries.firstOrNull { it.code == code } ?: THERMAL
+        fun fromJson(obj: JSONObject?): ChargeSessionRecord {
+            if (obj == null) return ChargeSessionRecord()
+            return ChargeSessionRecord(
+                active = obj.optBoolean("active", false),
+                startTimeMillis = obj.optLong("startTimeMillis", 0L).coerceAtLeast(0L),
+                endTimeMillis = obj.optLongOrNull("endTimeMillis")?.coerceAtLeast(0L),
+                startLevelPercent = obj.optInt("startLevelPercent", 0).coerceIn(0, 100),
+                endLevelPercent = obj.optIntOrNull("endLevelPercent")?.coerceIn(0, 100),
+                peakCurrentMa = (obj.optFiniteFloatOrNull("peakCurrentMa") ?: 0f).coerceAtLeast(0f),
+                peakVoltageV = (obj.optFiniteFloatOrNull("peakVoltageV") ?: 0f).coerceAtLeast(0f),
+                peakPowerW = (obj.optFiniteFloatOrNull("peakPowerW") ?: 0f).coerceAtLeast(0f),
+                adapterMaxMa = obj.optFiniteFloatOrNull("adapterMaxMa")?.coerceAtLeast(0f),
+                adapterMaxV = obj.optFiniteFloatOrNull("adapterMaxV")?.coerceAtLeast(0f),
+                protocolLabel = obj.optString("protocolLabel", "Bilinmiyor").ifBlank { "Bilinmiyor" },
+                sampleCount = obj.optInt("sampleCount", 0).coerceAtLeast(0)
+            )
+        }
     }
 }
 
 data class NightResistanceConfig(
+    val enabled: Boolean = false,
+    val startHour: Int = 1,
+    val startMinute: Int = 0,
+    val endHour: Int = 6,
+    val endMinute: Int = 0,
+    val intervalMinutes: Int = 30
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled)
+        put("startHour", startHour.coerceIn(0, 23))
+        put("startMinute", startMinute.coerceIn(0, 59))
+        put("endHour", endHour.coerceIn(0, 23))
+        put("endMinute", endMinute.coerceIn(0, 59))
+        put("intervalMinutes", intervalMinutes.coerceIn(15, 180))
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject?): NightResistanceConfig {
+            if (obj == null) return NightResistanceConfig()
+            return NightResistanceConfig(
+                enabled = obj.optBoolean("enabled", false),
+                startHour = obj.optInt("startHour", 1).coerceIn(0, 23),
+                startMinute = obj.optInt("startMinute", 0).coerceIn(0, 59),
+                endHour = obj.optInt("endHour", 6).coerceIn(0, 23),
+                endMinute = obj.optInt("endMinute", 0).coerceIn(0, 59),
+                intervalMinutes = obj.optInt("intervalMinutes", 30).coerceIn(15, 180)
+            )
+        }
+    }
+}
+
+data class LivePollConfig(
     val enabled: Boolean = true,
-    val startHour: Int = 3,
-    val endHour: Int = 6
-)
-
-data class LabsConfig(
-    val chargerPopupEnabled: Boolean = true,
-    val wired25wModel: String = "EP-TA800",
-    val wired45wModel: String = "EP-T4510",
-    val wireless15wModel: String = "EP-P5400T",
-    val lockScreenDurationSec: Int = 5,
-    val homeScreenDurationSec: Int = 5,
-    val inAppDurationSec: Int = 5,
-    val useDeviceMediaInPopup: Boolean = false
-)
-
-data class DetectedAccessory(
-    val modelCode: String,
-    val title: String,
-    val subtitle: String,
-    val wattageBadge: String,
-    val isWireless: Boolean,
-    val isOriginalSamsung: Boolean
-)
-
-data class LastChargeSession(
-    val unpluggedAtMillis: Long = 0L,
-    val startedAtMillis: Long = 0L,
-    val avgCurrentMa: Float = 0f,
-    val avgVoltageV: Float = 0f,
-    val avgPowerW: Float = 0f,
-    val maxAdapterCurrentMa: Float? = null,
-    val maxAdapterVoltageV: Float? = null,
-    val protocolLabel: String? = null,
-    val sampleCount: Int = 0
+    val value: Int = 5,
+    val isSeconds: Boolean = true
 ) {
-    val hasSessionData: Boolean
-        get() = sampleCount > 0 || maxAdapterCurrentMa != null || maxAdapterVoltageV != null
+    fun toMillis(): Long {
+        val safeValue = value.coerceIn(1, 120).toLong()
+        return if (isSeconds) safeValue * 1_000L else safeValue * 60_000L
+    }
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("enabled", enabled)
+        put("value", value.coerceIn(1, 120))
+        put("isSeconds", isSeconds)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject?): LivePollConfig {
+            if (obj == null) return LivePollConfig()
+            return LivePollConfig(
+                enabled = obj.optBoolean("enabled", true),
+                value = obj.optInt("value", 5).coerceIn(1, 120),
+                isSeconds = obj.optBoolean("isSeconds", true)
+            )
+        }
+    }
 }
-
-data class ResistanceMeasurement(
-    val timestampMillis: Long,
-    val mohm: Float,
-    val tempCelsius: Float,
-    val deltaCurrentMa: Float,
-    val deltaVoltageMv: Float,
-    val source: String
-)
-
-data class DeepBatterySnapshot(
-    val timestampMillis: Long = 0L,
-    val sourceLabel: String = "",
-    val healthAsocPercent: Int? = null,
-    val healthBsohPercent: Float? = null,
-    val cycleCount: Float? = null,
-    val maxChargingCurrentMa: Float? = null,
-    val maxChargingVoltageV: Float? = null,
-    val recordMaxTempC: Float? = null,
-    val recordMaxCurrentMa: Float? = null,
-    val fullWaitRawMinutes: Long? = null,
-    val chargeProtocolLabel: String? = null,
-    val firstUseDateStr: String? = null,
-    val manufactureDateStr: String? = null,
-    val filteredDump: String = ""
-) {
-    val hasAnyData: Boolean
-        get() = timestampMillis > 0L && (
-            healthAsocPercent != null ||
-            healthBsohPercent != null ||
-            cycleCount != null ||
-            recordMaxTempC != null ||
-            recordMaxCurrentMa != null ||
-            fullWaitRawMinutes != null ||
-            filteredDump.isNotBlank()
-        )
-}
-
-data class DetailedBatteryInfo(
-    val liveUpdatedAtMillis: Long = 0L,
-    val levelPercent: Int = 0,
-    val isCharging: Boolean = false,
-    val isPlugged: Boolean = false,
-    val isWirelessPlugged: Boolean = false,
-    val isBypassActive: Boolean = false,
-    val statusText: String = "Bilinmiyor",
-    val chargeProtocolDisplay: String = "Batarya kullanımı",
-    val tempCelsius: Float = 0f,
-    val voltageVolts: Float = 0f,
-    val currentNowMa: Float = 0f,
-    val currentAvgMa: Float = 0f,
-    val powerWatts: Float = 0f,
-    val remainingCapacityMah: Float = 0f,
-    val estimatedFullCapacityMah: Float = 4855f,
-    val shizukuLiveConnected: Boolean = false,
-    val deepData: DeepBatterySnapshot = DeepBatterySnapshot(),
-    val modelResistanceMohm: Float = 0f,
-    val measuredResistanceMohm: Float? = null,
-    val nightAverageResistanceMohm: Float? = null,
-    val etaLabel: String = "-",
-    val detectedAccessory: DetectedAccessory? = null,
-    val lastChargeSession: LastChargeSession = LastChargeSession()
-)
 
 data class BatteryLogEntry(
     val timestampMillis: Long,
@@ -320,33 +182,120 @@ data class BatteryLogEntry(
     val tempCelsius: Float,
     val voltageVolts: Float,
     val currentNowMa: Float,
-    val healthAsocPercent: Int?,
+    val healthAsocPercent: Float?,
     val healthBsohPercent: Float?,
-    val cycleCount: Float?,
+    val cycleCount: Int?,
     val recordMaxTempC: Float?,
     val recordMaxCurrentMa: Float?,
-    val fullWaitMinutes: Long?,
-    val resistanceMohm: Float?
+    val fullWaitMinutes: Int?,
+    val resistanceMohm: Float? = null
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("timestampMillis", timestampMillis.coerceAtLeast(0L))
+        put("triggerType", triggerType.ifBlank { "Otomatik" })
+        put("shizukuSuccess", shizukuSuccess)
+        put("levelPercent", levelPercent.coerceIn(0, 100))
+        put("tempCelsius", tempCelsius.sanitizeOrZero().toJsonNumber())
+        put("voltageVolts", voltageVolts.sanitizeOrZero().toJsonNumber())
+        put("currentNowMa", currentNowMa.sanitizeOrZero().toJsonNumber())
+        put("healthAsocPercent", healthAsocPercent.toJsonNumber())
+        put("healthBsohPercent", healthBsohPercent.toJsonNumber())
+        put("cycleCount", cycleCount?.coerceAtLeast(0) ?: JSONObject.NULL)
+        put("recordMaxTempC", recordMaxTempC.toJsonNumber())
+        put("recordMaxCurrentMa", recordMaxCurrentMa.toJsonNumber())
+        put("fullWaitMinutes", fullWaitMinutes?.coerceAtLeast(0) ?: JSONObject.NULL)
+        put("resistanceMohm", resistanceMohm.toJsonNumber())
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject?): BatteryLogEntry? {
+            if (obj == null) return null
+            val ts = obj.optLong("timestampMillis", -1L)
+            if (ts <= 0L) return null
+            return BatteryLogEntry(
+                timestampMillis = ts,
+                triggerType = obj.optString("triggerType", "Otomatik").ifBlank { "Otomatik" },
+                shizukuSuccess = obj.optBoolean("shizukuSuccess", false),
+                levelPercent = obj.optInt("levelPercent", 0).coerceIn(0, 100),
+                tempCelsius = (obj.optFiniteFloatOrNull("tempCelsius") ?: 0f).coerceIn(-40f, 120f),
+                voltageVolts = (obj.optFiniteFloatOrNull("voltageVolts") ?: 0f).coerceIn(0f, 30f),
+                currentNowMa = (obj.optFiniteFloatOrNull("currentNowMa") ?: 0f).coerceIn(-50_000f, 50_000f),
+                healthAsocPercent = obj.optFiniteFloatOrNull("healthAsocPercent")?.coerceIn(0f, 120f),
+                healthBsohPercent = obj.optFiniteFloatOrNull("healthBsohPercent")?.coerceIn(0f, 120f),
+                cycleCount = obj.optIntOrNull("cycleCount")?.coerceAtLeast(0),
+                recordMaxTempC = obj.optFiniteFloatOrNull("recordMaxTempC")?.coerceIn(-40f, 120f),
+                recordMaxCurrentMa = obj.optFiniteFloatOrNull("recordMaxCurrentMa")?.coerceIn(-50_000f, 50_000f),
+                fullWaitMinutes = obj.optIntOrNull("fullWaitMinutes")?.coerceAtLeast(0),
+                resistanceMohm = obj.optFiniteFloatOrNull("resistanceMohm")?.coerceIn(1f, 2_500f)
+            )
+        }
+    }
+}
+
+data class BatteryRepositoryInputs(
+    val forceMicro: Boolean,
+    val fullWaitInSeconds: Boolean,
+    val savedDeepData: BatteryDeepData,
+    val lastChargeSession: ChargeSessionRecord,
+    val peak100Mah: Float?,
+    val peak100TimestampMillis: Long?,
+    val nightAverageResistanceMohm: Float?,
+    val nightSampleCount: Int
 )
 
-data class DailyUsageStat(
-    val dateKey: String,
-    val chargeSessions: Int,
-    val totalDischargedPercent: Float,
-    val avgTempCelsius: Float,
-    val tempSamples: Int,
-    val peakTempCelsius: Float
+data class BatterySnapshot(
+    val timestampMillis: Long,
+    val sourceLabel: String,
+    val shizukuLiveConnected: Boolean,
+    val levelPercent: Int,
+    val tempCelsius: Float,
+    val voltageVolts: Float,
+    val currentNowMa: Float,
+    val powerWatts: Float,
+    val isCharging: Boolean,
+    val isPlugged: Boolean,
+    val statusText: String,
+    val plugTypeText: String,
+    val chargeProtocolDisplay: String,
+    val fullWaitFormatted: String,
+    val deepData: BatteryDeepData,
+    val lastChargeSession: ChargeSessionRecord,
+    val peak100Mah: Float?,
+    val peak100TimestampMillis: Long?,
+    val measuredResistanceMohm: Float?,
+    val modelResistanceMohm: Float?,
+    val nightAverageResistanceMohm: Float?,
+    val nightSampleCount: Int
 )
 
-data class ChargeBucketStats(
-    val bucketIndex: Int,
-    val emaWatts: Float,
-    val emaPercentPerMin: Float,
-    val sampleCount: Int,
-    val emaTempCelsius: Float = 0f
-)
+internal fun Float?.sanitizeOrZero(): Float =
+    if (this == null || !this.isFinite()) 0f else this
 
-data class ChargeLearnerProfile(
-    val totalSessionsLearned: Int = 0,
-    val buckets: List<ChargeBucketStats> = emptyList()
-)
+internal fun Float?.toJsonNumber(): Any {
+    if (this == null || !this.isFinite()) return JSONObject.NULL
+    return this.toDouble()
+}
+
+internal fun JSONObject.optFiniteFloatOrNull(key: String): Float? {
+    if (!has(key) || isNull(key)) return null
+    val v = optDouble(key, Double.NaN)
+    if (!v.isFinite()) return null
+    val f = v.toFloat()
+    return if (f.isFinite()) f else null
+}
+
+internal fun JSONObject.optIntOrNull(key: String): Int? {
+    if (!has(key) || isNull(key)) return null
+    return optInt(key)
+}
+
+internal fun JSONObject.optLongOrNull(key: String): Long? {
+    if (!has(key) || isNull(key)) return null
+    return optLong(key)
+}
+
+internal fun JSONObject.optStringOrNull(key: String): String? {
+    if (!has(key) || isNull(key)) return null
+    val s = optString(key, "").trim()
+    return s.ifEmpty { null }
+}
